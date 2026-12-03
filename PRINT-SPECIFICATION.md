@@ -10,6 +10,8 @@ Technical books are usually printed at 7 x 9.19in (178 x 233mm): O'Reilly's anim
 
 Amazon KDP does not offer 7 x 9.19. Of the trims it does offer, 7.44 x 9.69 is the closest in proportion: 0.768 against 0.762, a difference nobody can see. The alternatives were 7 x 10, which matches the width exactly but reads as a leaner, taller book, and 7.5 x 9.25, which matches the height but is half an inch wider and reads squarer.
 
+The hardcover is 7 x 10in after all, because KDP's hardcover trims do not include 7.44 x 9.69; *Hardcover* below has the details.
+
 The book was previously built at US Letter, 8.5 x 11in. Letter is a printer-paper size rather than a book size: it reads as a manual, it costs more per unit in print on demand, and at 6.3in of measure the lines ran past the length a reader can comfortably track.
 
 `PAGE_SIZES` in `scripts/build-pdf.mjs` holds the trim and its margins. The page box, the cover's display size, the resolution the cover is rasterized at, and the figure width all derive from the entry the build selects, so a size is one object rather than numbers scattered through the CSS.
@@ -92,11 +94,40 @@ The drawing is vector throughout and its type is outlined, so the file embeds no
 
 **The press cover is a separate export, sized by `npm run resize-cover`.** A file going to KDP wraps the whole book: 0.125in bleed + 7.44in back cover + spine + 7.44in front cover + 0.125in bleed wide, and 9.69 + 0.25in tall. The spine is the interior page count times KDP's per-page thickness (0.002252in for white paper, 0.0025in for cream), so at 313 interior pages on white (the digital edition's 315 less the cover and its blank reverse) the target is 15.835 x 9.94in with a 0.705in spine. None of that belongs in `assets/cover.pdf`, which is the front cover at trim and nothing else.
 
-`npm run resize-cover` rescales the Figma export of the full wrap, kept at `assets/cover-wrap.pdf` (another path can be passed as an argument, `--pages N`, `--paper white|cream` and `--out <file>` as options; the output defaults to `build/cover-kdp-<pages>pp-<paper>.pdf`), to that exact size, filling the target and cropping overflow symmetrically into the bleed. Page count is read from the paperback interior, the file actually uploaded, unless `--pages` is passed. `npm run build-pdf-paperback` runs it straight after building that interior, so the two always agree; run it alone to pass `--paper cream` or `--pages`. The script also measures the spine the art was drawn for, by aligning trim heights and taking the width left over after two covers and two bleeds, and warns when that disagrees with the real spine: the art then bleeds onto or short of the true spine edges by half the difference per side, and spine text rides off-center by the same amount. A warning means the rescale is good enough for a proof and the production cover should be re-exported from a Figma frame drawn for the frozen page count (1 px = 1 pt: 15.835 x 9.94in is a 1140 x 716 px frame).
+`npm run resize-cover` rescales the Figma export of the full wrap, kept at `assets/cover-wrap-paperback.pdf` (another path can be passed as an argument, `--format paperback|hardcover`, `--pages N`, `--paper white|cream` and `--out <file>` as options; `--format` defaults to `paperback` and the output defaults to `build/cover-kdp-<pages>pp-<paper>.pdf`), to that exact size, filling the target and cropping overflow symmetrically into the bleed. Page count is read from the paperback interior, the file actually uploaded, unless `--pages` is passed. `npm run build-pdf-paperback` runs it straight after building that interior, so the two always agree; run it alone to pass `--paper cream` or `--pages`. The script also measures the spine the art was drawn for, by aligning trim heights and taking the width left over after two covers and two bleeds, and warns when that disagrees with the real spine: the art then bleeds onto or short of the true spine edges by half the difference per side, and spine text rides off-center by the same amount. A warning means the rescale is good enough for a proof and the production cover should be re-exported from a Figma frame drawn for the frozen page count (1 px = 1 pt: 15.835 x 9.94in is a 1140 x 716 px frame).
+
+## Hardcover
+
+`npm run build-pdf-hardcover` builds the case laminate hardcover: the interior at 7 x 10in, then the case wrap sized to it with `npm run resize-cover -- --format hardcover`.
+
+**The trim is 7 x 10in, the closest of KDP's hardcover trims to the paperback.** KDP prints hardcovers at 5.5 x 8.5, 6 x 9, 6.14 x 9.21, 7 x 10 and 8.25 x 11in only. 7 x 10 is the only one wide enough to keep the paperback's measure, which is what keeps the text from reflowing into a different book.
+
+| | |
+| --- | --- |
+| Trim | 7 x 10 in |
+| Margins | 0.83in top, 0.78in sides, 1.03in bottom |
+| Text block | 5.44 x 8.14 in |
+
+The side margins hold the measure at the paperback's 5.44in, so every line breaks where it breaks in the paperback; 0.78in still clears KDP's 0.75in hardcover gutter minimum. The top and bottom margins are the paperback's scaled by the taller page. The page breaks do move, because the taller page carries more lines: 304 pages against the paperback's 313 in the build of December 3, 2026.
+
+The build writes `(hardcover interior)` in place of `(paperback interior)`, so the two never overwrite each other.
+
+**The case wrap is a different template from the paperback's.** A case laminate cover is printed on paper that wraps around boards, so it carries more than bleed:
+
+- 0.591in (15mm) of wrap on every outer edge, folded around the board.
+- A 0.197in (5mm) hinge on each board beside the spine, where the cover creases. KDP asks for no text or barcode within 0.4in of the spine.
+- Boards 0.236in taller than the trim, half above and half below.
+- A spine of the interior page count times the paper thickness, plus 0.189in for the boards.
+
+So the wrap is 0.591 + 7 + 0.197 + spine + 0.197 + 7 + 0.591in wide and 0.591 + 0.118 + 10 + 0.118 + 0.591 = 11.418in tall, and at 304 pages on white it is 16.450 x 11.418in with an 0.874in spine. These figures are from KDP's hardcover cover help page and agree with its cover calculator's totals as reproduced by third parties; confirm them in KDP's own calculator, which also gives a template, before the first upload.
+
+`resize-cover --format hardcover` reads `assets/cover-wrap-hardcover.pdf`, takes the page count from the hardcover interior, and writes `build/cover-kdp-hardcover-<pages>pp-<paper>.pdf`. Its spine check subtracts the board allowance, so it warns on the same terms as the paperback's.
+
+**`assets/cover-wrap-hardcover.pdf` is the hardcover art, with the hardcover's own ISBN and price, laid out on the hardcover template.** The Figma frame it came from kept the paperback wrap's proportions, scaled up (1584 x 994 px), so it could not be fitted to the case wrap without cropping into the back cover's text. The file in the repository was composed from that export as vector pieces for 304 pages: the back scaled to the narrower trim, the front art at full size centered on the front board, the footer band grown to fill the taller board with the name and logo centered in it, and the spine title and author at full size on the wider spine. Nothing was distorted and every piece of text clears the wrap, the hinges and the barcode area, but the footer band is about 1.16in deep against the paperback's 0.85in. A Figma frame drawn for the hardcover template at the frozen page count (16.450 x 11.418in is a 1184 x 822 px frame) can replace it directly.
 
 ## US Letter
 
-`--size letter` builds the same manuscript at 8.5 x 11in with 1.1in side margins, and writes it to a filename carrying the size so it cannot overwrite a build at the trim. It is for reading on screen and for running a draft off an office printer, where Letter is the paper in the tray.
+`--size letter` builds the same manuscript at 8.5 x 11in with 1.1in side margins, and writes it to a filename carrying the size so it cannot overwrite a build at a print trim. `--size` takes `paperback`, the default, `hardcover` or `letter`. It is for reading on screen and for running a draft off an office printer, where Letter is the paper in the tray.
 
 It is not a book size and is not what gets printed. Letter's margins leave a 6.3in measure, about 100 characters of 10pt type, which is longer than a reader tracks comfortably, and print on demand costs more per unit at that trim. The page count differs too: 273 pages against 315, because the larger page carries more.
 
@@ -106,6 +137,7 @@ It is not a book size and is not what gets printed. Letter's margins leave a 6.3
 npm install
 npm run build-pdf-digital                  # the finished book for screens: cover and links, no draft markings
 npm run build-pdf-paperback                # the KDP upload: the interior (no cover, no links, no draft markings), then the cover sized to it
+npm run build-pdf-hardcover                # the same at the 7 x 10in hardcover trim, then the hardcover case wrap sized to it
 npm run build-pdf-website-preview          # the free sample for the website: every page before Part I, then a closing page asking for an email address
 npm run build-pdf-draft -- --reviewer "..."   # advance copy: name and commit hash on the title page and every folio
 npm run build-pdf-draft -- --reviewer "..." --size letter   # the same at US Letter
@@ -118,7 +150,7 @@ npm run preview -- <name> --chapter escrow --pdf "build/Building Financial Softw
 
 An unrecognized switch, a `--size` or `--reviewer` with no value or an unknown size, and more than one output path all print the usage and exit nonzero, rather than taking the stray argument for a filename. So does a draft with no `--reviewer`, since a review copy nobody can trace is the one the stamp exists to prevent, and a final build with one, since a review copy is not final.
 
-Each build writes its own file in `build/`: the digital edition is `Building Financial Software on Solana.pdf`, and every other build adds a label, `(paperback interior)`, `(draft, <reviewer>)` or `(letter)`, so one build never overwrites another. `build-pdf-website-preview` builds the digital edition, then writes `(website preview)`: that edition's own pages up to the Part I title page (the cover, the front matter, the contents and the Introduction), followed by a page inviting the reader to ask for the whole book. The cut is found by the part title's text, so it moves with the front matter. Contents and cross-reference links to pages the preview leaves out are removed rather than left pointing nowhere. Beside each PDF goes a page map of the same name ending `.pages.json`, listing each chapter's file, title, and first and last page; `npm run preview -- --chapter` reads it, so a chapter preview breaks pages exactly where that build does. Previews land in `build/` as `<name>-p<page>.png`. The three scripts set `FINAL=1`, `NO_COVER=1` and `NO_LINKS=1` for `scripts/build-pdf.mjs`, and those still compose by hand for an unusual combination: `FINAL=1 NO_COVER=1 node scripts/build-pdf.mjs --size letter` is a cover-less final Letter build.
+Each build writes its own file in `build/`: the digital edition is `Building Financial Software on Solana.pdf`, and every other build adds a label, `(paperback interior)`, `(hardcover interior)`, `(draft, <reviewer>)` or `(letter)`, so one build never overwrites another. `build-pdf-website-preview` builds the digital edition, then writes `(website preview)`: that edition's own pages up to the Part I title page (the cover, the front matter, the contents and the Introduction), followed by a page inviting the reader to ask for the whole book. The cut is found by the part title's text, so it moves with the front matter. Contents and cross-reference links to pages the preview leaves out are removed rather than left pointing nowhere. Beside each PDF goes a page map of the same name ending `.pages.json`, listing each chapter's file, title, and first and last page; `npm run preview -- --chapter` reads it, so a chapter preview breaks pages exactly where that build does. Previews land in `build/` as `<name>-p<page>.png`. The three scripts set `FINAL=1`, `NO_COVER=1` and `NO_LINKS=1` for `scripts/build-pdf.mjs`, and those still compose by hand for an unusual combination: `FINAL=1 NO_COVER=1 node scripts/build-pdf.mjs --size letter` is a cover-less final Letter build.
 
 **The interior uploaded to KDP carries no links.** A link in a PDF is an annotation laid over the page rather than ink on it, and KDP removes every one it finds, then reports each page it removed one from as "non-printable markup" to be checked: every table of contents page, and every page with a cross-reference or an address. Nothing printed changes when they go, because every address is printed in full after its link text, but the report cannot say so. `NO_LINKS=1` builds the file without them, and without the named destinations the internal links pointed at, so KDP has nothing to remove. Every other build keeps them, for reading on screen.
 
