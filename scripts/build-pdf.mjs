@@ -27,7 +27,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TITLE = "Building Financial Software on Solana";
 const AUTHOR = "Mike MacCana";
 
-// Page sizes, in inches. "trim" is what the book is printed at: 7.44 x 9.69
+// Page sizes, in inches. "paperback" is what the book is printed at: 7.44 x 9.69
 // is the KDP standard trim closest in proportion to the 7 x 9.19 technical
 // books are usually printed at, which KDP does not offer. The margins follow
 // O'Reilly's: a 1in side margin clears KDP's 0.75in gutter minimum for books
@@ -37,14 +37,24 @@ const AUTHOR = "Mike MacCana";
 // "letter" is US Letter, for reading on screen and for printing a draft on an
 // office printer. It is not a book size, and its wider margins only bring the
 // measure down to 6.3in, about 100 characters, which is longer than a reader
-// tracks comfortably. Every page dimension is derived from the chosen size.
+// tracks comfortably.
+//
+// "hardcover" is 7 x 10, the KDP hardcover trim closest to the book's
+// proportions: KDP does not offer 7.44 x 9.69 in hardcover. Its side margins
+// are narrowed to 0.78in so the measure stays at the paperback's 5.44in, which
+// every listing and figure is checked against; 0.78in still clears the 0.75in
+// gutter minimum. Top and bottom margins are the paperback's scaled by the
+// taller page, 0.83 and 1.03in. Every page dimension is derived from the
+// chosen size.
 const PAGE_SIZES = {
-  trim: { widthIn: 7.44, heightIn: 9.69, sideMarginIn: 1, topMarginIn: 0.8, bottomMarginIn: 1 },
+  paperback: { widthIn: 7.44, heightIn: 9.69, sideMarginIn: 1, topMarginIn: 0.8, bottomMarginIn: 1 },
+  hardcover: { widthIn: 7, heightIn: 10, sideMarginIn: 0.78, topMarginIn: 0.83, bottomMarginIn: 1.03 },
   letter: { widthIn: 8.5, heightIn: 11, sideMarginIn: 1.1, topMarginIn: 0.9, bottomMarginIn: 0.95 },
 };
 
 const USAGE = `Usage: npm run build-pdf-draft -- --reviewer "<name>" [--size ${Object.keys(PAGE_SIZES).join("|")}] [output.pdf]
        npm run build-pdf-paperback
+       npm run build-pdf-hardcover
        npm run build-pdf-digital   [-- output.pdf]
 
   build-pdf-draft      An advance review copy, with the prerelease markings.
@@ -52,6 +62,9 @@ const USAGE = `Usage: npm run build-pdf-draft -- --reviewer "<name>" [--size ${O
                        Then sizes the cover wrap to it (npm run resize-cover).
                        Takes no arguments: the cover reads the interior from
                        its default path.
+  build-pdf-hardcover  The same at the 7 x 10in hardcover trim, then sizes the
+                       hardcover case wrap to it (npm run resize-cover --
+                       --format hardcover).
   build-pdf-digital    The finished book for reading on screen: final, with the
                        cover and links.
 
@@ -60,7 +73,7 @@ const USAGE = `Usage: npm run build-pdf-draft -- --reviewer "<name>" [--size ${O
                      folio. The commit the copy was built from is stamped
                      beside the name, so feedback can be matched to the text it
                      was about. Every draft needs one; a final build refuses it.
-  --size <name>      Page size; defaults to "trim". See PRINT-SPECIFICATION.md.
+  --size <name>      Page size; defaults to "paperback". See PRINT-SPECIFICATION.md.
   --help             Print this and exit.
 
 Environment, set by the scripts above:
@@ -79,7 +92,7 @@ const die = (message) => {
 // forward the separator itself has changed over the years, so a bare "--" is
 // dropped rather than taken for an output path.
 const argv = process.argv.slice(2).filter((arg) => arg !== "--");
-let sizeName = "trim";
+let sizeName = "paperback";
 let reviewerName = "";
 const positional = [];
 for (let i = 0; i < argv.length; i++) {
@@ -133,15 +146,18 @@ const stripLinks = process.env.NO_LINKS === "1";
 // its filename, so the paperback interior, the digital edition and each
 // reviewer's copy can sit in build/ without one quietly overwriting another.
 // scripts/preview-page.mjs reads the digital edition and
-// scripts/resize-cover.mjs the paperback interior, by these names.
+// scripts/resize-cover.mjs the paperback and hardcover interiors, by these
+// names.
+const PRINT_INTERIOR_LABELS = { paperback: "paperback interior", hardcover: "hardcover interior" };
 const labels = [];
 if (!isFinal) labels.push(`draft, ${reviewerName.replace(/[\\/:*?"<>|]/g, "-")}`);
-if (!includeCover && stripLinks) labels.push("paperback interior");
-else {
+if (!includeCover && stripLinks && Object.hasOwn(PRINT_INTERIOR_LABELS, sizeName)) {
+  labels.push(PRINT_INTERIOR_LABELS[sizeName]);
+} else {
   if (!includeCover) labels.push("no cover");
   if (stripLinks) labels.push("no links");
+  if (sizeName !== "paperback") labels.push(sizeName);
 }
-if (sizeName !== "trim") labels.push(sizeName);
 const defaultName = labels.length ? `${TITLE} (${labels.join(", ")}).pdf` : `${TITLE}.pdf`;
 const outputPath = resolve(positional[0] ?? join(repoRoot, "build", defaultName));
 mkdirSync(dirname(outputPath), { recursive: true });
