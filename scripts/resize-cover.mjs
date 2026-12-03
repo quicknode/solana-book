@@ -11,7 +11,7 @@
 // a perfect rescale.
 //
 // Usage:
-//   npm run resize-cover                            # paperback: assets/cover-wrap.pdf
+//   npm run resize-cover                            # paperback: assets/cover-wrap-paperback.pdf
 //   npm run resize-cover -- --format hardcover      # hardcover: assets/cover-wrap-hardcover.pdf
 //   npm run resize-cover -- [path/to/export.pdf] [--format paperback|hardcover]
 //                           [--pages 257] [--paper white|cream] [--out file.pdf]
@@ -19,8 +19,9 @@
 // The page count comes from the matching interior (npm run build-pdf-paperback
 // or build-pdf-hardcover) unless --pages is passed. The input is the full
 // wraparound export (back cover, spine, front cover, with bleed or wrap), drawn
-// for that format's template: the paperback wrap at assets/cover-wrap.pdf and
-// the hardcover wrap at assets/cover-wrap-hardcover.pdf
+// for that format's template: the paperback wrap at
+// assets/cover-wrap-paperback.pdf and the hardcover wrap at
+// assets/cover-wrap-hardcover.pdf
 // (PRINT-SPECIFICATION.md, Cover). Neither is assets/cover.pdf, which is the
 // front cover at trim and is consumed by the book build instead.
 //
@@ -56,7 +57,7 @@ const FORMATS = {
     edges: 2 * 0.125,
     extraHeight: 2 * 0.125,
     spineAllowance: 0,
-    art: "cover-wrap.pdf",
+    art: "cover-wrap-paperback.pdf",
     interior: "paperback interior",
     build: "build-pdf-paperback",
     outName: (pages, paper) => `cover-kdp-${pages}pp-${paper}.pdf`,

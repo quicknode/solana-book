@@ -32,7 +32,7 @@ and prints the average slot length, the drift from the 200 ms target, the hours 
 long, and the skip rate. Those are the figures the *Time* chapter's slot drift placeholders wait on;
 cite the network and the date with any number taken from it.
 
-`npm run resize-cover` sizes the full-wrap cover export (`assets/cover-wrap.pdf`) for KDP, and
+`npm run resize-cover` sizes the full-wrap cover export (`assets/cover-wrap-paperback.pdf`) for KDP, and
 `npm run resize-cover -- --format hardcover` sizes the hardcover case wrap (`assets/cover-wrap-hardcover.pdf`);
 the math and the workflow are in `PRINT-SPECIFICATION.md` under Cover and Hardcover.
 
