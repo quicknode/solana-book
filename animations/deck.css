@@ -329,3 +329,122 @@ mark.purple { background: var(--purple); color: #fff; }
 }
 .follow-transfer .coin circle { fill: var(--black); stroke: var(--green); stroke-width: 3; }
 @keyframes follow-draw-transfer { to { stroke-dashoffset: 0; } }
+
+/* ---- Built slides: plot, panels, timeline, trade-offs, matrix ---------- */
+
+/* A part waiting for its build, or retired by a later one. */
+.pl { transition: opacity 0.5s, transform 1.2s ease-in-out; }
+.pl.off { opacity: 0; }
+
+.plot { display: block; width: 100%; height: 33cqw; margin-top: 1.2cqw; font-family: var(--sans); overflow: visible; }
+.plot .gridline { stroke: #2c2c2c; stroke-width: 1; }
+.plot .baseline { stroke: #777; stroke-width: 1.5; }
+.plot .tick { fill: #8a8a8a; font-size: 15px; }
+.plot .axis { fill: #a8a8a8; font-size: 15px; }
+.plot .mark-label { fill: #bdbdbd; font: 13px var(--mono); letter-spacing: 1px; }
+.plot .plot-label { font-size: 17px; fill: #f0f0f0; }
+.plot .plot-label.plain { fill: #d6d6d6; }
+.plot .plot-label.green { fill: var(--green); }
+.plot .plot-label.purple { fill: #b9a4ff; }
+.plot .plot-label.mint { fill: var(--mint); }
+.plot .plot-label.lavender { fill: var(--lavender); }
+.plot .plot-label.grey { fill: #9a9a9a; }
+.plot .plot-label.ink { fill: var(--ink); }
+
+/* A line draws itself along its length when it arrives. */
+.pl-line .stroke { fill: none; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round;
+  stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 1.3s ease-in-out; }
+.pl-line.off .stroke { stroke-dashoffset: 1; }
+.pl-line.dash .stroke { stroke-dasharray: 0.012 0.008; stroke-width: 3; transition: none; }
+.pl-line .fill { stroke: none; opacity: 0.18; }
+.pl-line.green .stroke { stroke: var(--green); } .pl-line.green .fill { fill: var(--green); }
+.pl-line.purple .stroke { stroke: var(--purple); } .pl-line.purple .fill { fill: var(--purple); }
+.pl-line.mint .stroke { stroke: var(--mint); } .pl-line.mint .fill { fill: var(--mint); }
+.pl-line.lavender .stroke { stroke: var(--lavender); } .pl-line.lavender .fill { fill: var(--lavender); }
+.pl-line.grey .stroke { stroke: #777; } .pl-line.grey .fill { fill: #777; }
+
+/* A bar is one of the pastel token colours: mint for USDC, lavender for the
+   other token, green for the step's action, a dark slab once retired. A bar
+   with `grow` rises from the baseline when it arrives. */
+.pl-bar rect { transform-box: fill-box; transform-origin: bottom; transition: transform 0.9s ease-out; }
+.pl-bar.grow.off rect { transform: scaleY(0); }
+.pl-bar.mint rect { fill: var(--mint); }
+.pl-bar.lavender rect { fill: var(--lavender); }
+.pl-bar.green rect { fill: var(--green); }
+.pl-bar.purple rect { fill: var(--purple); }
+.pl-bar.grey rect { fill: #4a4a4a; }
+.pl-bar.outline rect { fill: none; stroke: #8a8a8a; stroke-width: 2; stroke-dasharray: 6 5; }
+
+.pl-vline line { stroke: #bdbdbd; stroke-width: 2; stroke-dasharray: 6 5; }
+.pl-vline.green line { stroke: var(--green); }
+.pl-dot circle { stroke: var(--dark); stroke-width: 3; }
+.pl-dot.green circle, .pl-trade.green circle { fill: var(--green); }
+.pl-dot.purple circle { fill: var(--purple); }
+.pl-dot.white circle { fill: #f0f0f0; }
+.pl-trade circle { stroke: var(--dark); stroke-width: 3; }
+.pl-seg line { stroke: #bdbdbd; stroke-width: 2; stroke-dasharray: 5 4; }
+.pl-seg.green line { stroke: var(--green); }
+
+.legend { display: flex; gap: 2.4cqw; margin-top: 0.6cqw; font-size: 1.15cqw; color: #bdbdbd; align-items: center; }
+.light .legend { color: #555; }
+.legend .key { display: inline-block; width: 1.2cqw; height: 1.2cqw; margin-right: -1.6cqw; }
+.legend .key.mint { background: var(--mint); }
+.legend .key.lavender { background: var(--lavender); }
+.legend .key.green { background: var(--green); }
+.legend .key.purple { background: var(--purple); }
+.legend .key.grey { background: #4a4a4a; }
+
+.panels { display: grid; gap: 1.4cqw; margin-top: 2.2cqw; }
+.panels.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.panels.cols-2 { grid-template-columns: repeat(2, 1fr); }
+.panel-plot { background: #1d1d1d; padding: 1.2cqw 1.4cqw; }
+.panel-plot .name { font-size: 1.45cqw; color: #f0f0f0; }
+.panel-plot .text { font-size: 1.05cqw; line-height: 1.4; color: #a8a8a8; }
+.plot.small { height: 9.6cqw; margin: 0.6cqw 0; }
+.plot.small .plot-label, .plot.small .mark-label { font-size: 22px; }
+
+/* A timeline: one line across the slide, events above and below it. */
+.tl { position: relative; height: 34cqw; margin-top: 1.5cqw; }
+.tl-line { position: absolute; left: 0; right: 0; top: 50%; height: 0.25cqw; background: #555; }
+.tl-event { position: absolute; top: 50%; width: 15cqw; transform: translateX(-50%); }
+.tl-event::before { content: ""; position: absolute; left: 50%; width: 1.2cqw; height: 1.2cqw;
+  margin-left: -0.6cqw; top: -0.5cqw; border-radius: 50%; background: var(--green); }
+.tl-event::after { content: ""; position: absolute; left: 50%; width: 1px; background: #666; }
+.tl-event.above::after { bottom: 0.7cqw; height: 2.2cqw; }
+.tl-event.below::after { top: 0.7cqw; height: 2.2cqw; }
+.tl-event .tl-date { position: absolute; left: 0; right: 0; text-align: center;
+  font: 1cqw var(--mono); letter-spacing: 0.08cqw; text-transform: uppercase; color: var(--green); }
+.tl-event.above .tl-date { bottom: 3.4cqw; }
+.tl-event.below .tl-date { top: 3.2cqw; }
+.tl-card { position: absolute; left: 0; right: 0; padding: 0.9cqw 1cqw; }
+.tl-event.above .tl-card { bottom: 5.4cqw; }
+.tl-event.below .tl-card { top: 5.2cqw; }
+.tl-event.white .tl-card { background: var(--white); color: var(--ink); }
+.tl-event.mint .tl-card { background: var(--mint); color: var(--ink); }
+.tl-event.lavender .tl-card { background: var(--lavender); color: var(--ink); }
+.tl-card .name { font-size: 1.2cqw; line-height: 1.25; }
+.tl-card .text { font-size: 0.95cqw; line-height: 1.35; opacity: 0.8; margin-top: 0.3cqw; }
+.tl-event.off { transform: translateX(-50%) translateY(0.8cqw); }
+
+/* Trade-offs: what a design gives, and what it costs. */
+.tradeoffs { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4cqw; margin-top: 2.4cqw; }
+.to-col { display: flex; flex-direction: column; gap: 1cqw; }
+.to-col .tag { align-self: flex-start; margin-bottom: 0.4cqw; }
+.to-card { padding: 1.3cqw 1.8cqw; background: var(--white); }
+.to-col.gains .to-card { border-left: 0.5cqw solid #4fc443; }
+.to-col.costs .to-card { border-left: 0.5cqw solid var(--purple); }
+.dark .to-card { background: var(--slab); color: #f0f0f0; }
+.to-card .name { font-size: 1.55cqw; line-height: 1.25; }
+.to-card .text { font-size: 1.12cqw; line-height: 1.4; opacity: 0.8; margin-top: 0.3cqw; }
+.to-card.off { transform: translateY(0.8cqw); }
+
+/* A matrix: designs down the side, questions across the top. */
+.matrix { display: grid; gap: 0.35cqw; margin-top: 2cqw; }
+.mx-head { font: 1cqw var(--mono); letter-spacing: 0.08cqw; text-transform: uppercase; color: #555; padding: 0 1cqw 0.4cqw; }
+.dark .mx-head { color: #a8a8a8; }
+.mx-row { display: grid; grid-template-columns: subgrid; gap: 0.35cqw; }
+.mx-name, .mx-cell { padding: 0.9cqw 1cqw; font-size: 1.12cqw; line-height: 1.3; }
+.mx-name { background: var(--ink); color: #f0f0f0; font-size: 1.3cqw; }
+.mx-cell { background: var(--white); color: var(--ink); }
+.dark .mx-cell { background: var(--slab); color: #f0f0f0; }
+.dark .mx-name { background: var(--lavender); color: var(--ink); }

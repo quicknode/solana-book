@@ -24,6 +24,16 @@ There is a talk for every program in Part II, each a directory named for its cha
 | `options/` | 19 Options | `finance/options` |
 | `perpetual-futures/` | 20 Perpetual Futures | `finance/perpetual-futures` |
 
+One talk spans chapters instead of building a program. `market-makers/` compares six designs for taking the
+other side of a trade, in the order they appeared: the order book, the constant-product pool, StableSwap,
+concentrated liquidity, price bins and the prop AMM. It shows where each keeps its liquidity, what Bob's
+100 USDC from Chapter 15 buys from the same capital in each, and how liquidity providers are paid: impermanent
+loss, the loss to arbitrage, fee income, rewards, and dynamic fees. Where a chapter has the example (Chapter
+14's order book, Chapter 15's ACME pool, Chapter 16's prop AMM) the talk uses the chapter's numbers; the designs
+the book does not build use Chapter 15's pool, and `market-makers/slides.js` computes every number on those
+slides from the design's own formula. Dated market figures name their source on the slide. It has no account
+diagrams, so its scene has no steps.
+
 `index.html` here links to every talk. Open a talk's own `index.html` in a browser. No build step and no server: it runs straight from disk. A talk's
 own icons in `assets/icons` carry its directory's prefix (`escrow-`, `perps-`, ...); unprefixed icons are
 shared, and mean the same idea in every talk.
@@ -63,9 +73,19 @@ of cards builds them one at a time.
   | `cards` | tall cards in the slides' three tones |
   | `chart` | a payoff chart, one line per side |
   | `allocation` | a bar split by value: a fund's weights, or who owns its shares; with `from`, the parts move from earlier values to their own, to or from nothing (a losing stake paying the winners), after `delay` ms |
+  | `plot` | axes and layers (lines, areas, bars, markers, a dot riding along a curve), built layer by layer |
+  | `panels` | small plots side by side, one per key press |
+  | `timeline` | dated events along one line, alternately above and below it |
+  | `tradeoffs` | what a design gains and what it costs, in two columns |
+  | `matrix` | designs down the side and questions across the top, one row per key press |
   | `qr`, `follow` | the closing slides |
 
   Any slide with cards, or a chart's lines, builds one per key press unless it sets `build: false`.
+  A `plot` layer names the build it arrives on (`build`, from 0), the build it leaves on (`until`), and
+  with `moves` where it sits after later builds, so one key press can add a bar, retire another and slide a
+  price marker along the axis. A `trade` layer is a dot that rides its points when its build plays. Every
+  built slide is drawn from the number of builds shown, so going back or jumping lands on the picture the
+  forward animation ends on.
   A card's `icon` is one of the book's account glyphs (`wallet`, `token`, ...) or, as `tpl:name`, one of
   the template's icons in `assets/icons`, named for the idea it stands for (`premium`, `price-rises`,
   `insurance`). One icon means one idea throughout a talk: reuse it where the idea comes back, and never
