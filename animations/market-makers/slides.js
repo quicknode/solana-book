@@ -235,8 +235,8 @@
           { kind: "bar", build: 1, x0: 2, x1: 2.5, y1: L_CP, tone: "green" },
           { kind: "text", build: 1, at: [2.62, 1010], label: "$2.00 to $2.50 trades 5% of the ACME and 6% of the USDC", tone: "green" },
           // ACME left at price P is √(K ÷ P): 250, half of it, at $9.
-          { kind: "text", build: 2, at: [5.3, 520], label: "Half the ACME sells only if", anchor: "middle", tone: "ink" },
-          { kind: "text", build: 2, at: [5.3, 470], label: "the price quadruples, to $9", anchor: "middle", tone: "ink" },
+          { kind: "text", build: 2, at: [5.3, 540], label: "Half the ACME sells only if", anchor: "middle", tone: "ink" },
+          { kind: "text", build: 2, at: [5.3, 450], label: "the price quadruples, to $9", anchor: "middle", tone: "ink" },
         ],
       },
       {
@@ -314,7 +314,7 @@
           { kind: "bar", build: 1, x0: 1, x1: 5, y1: L_CP, tone: "grey" },
           { kind: "bar", build: 1, x0: LO, x1: PRICE, y1: L_CL, tone: "mint", grow: true },
           { kind: "bar", build: 1, x0: PRICE, x1: HI, y1: L_CL, tone: "lavender", grow: true, until: 2 },
-          { kind: "text", build: 1, at: [1.53, 4420], label: `$1.50 to $3.375: depth ${money(L_CL)}, ${f1(L_CL / L_CP)}× more`, tone: "plain" },
+          { kind: "text", build: 1, at: [1.04, 4420], label: `$1.50 to $3.375: depth ${money(L_CL)}, ${f1(L_CL / L_CP)}× more`, tone: "plain" },
           { kind: "vline", at: PRICE, label: "PRICE", tone: "green", moves: [{ build: 2, at: [clPrice] }, { build: 3, at: [3.5] }] },
           // Bob's buy turns the slice between $2.25 and the new price into USDC.
           { kind: "bar", build: 2, x0: PRICE, x1: clPrice, y1: L_CL, tone: "mint", until: 3 },
