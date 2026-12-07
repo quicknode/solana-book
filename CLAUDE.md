@@ -32,6 +32,12 @@ and prints the average slot length, the drift from the 200 ms target, the hours 
 long, and the skip rate. Those are the figures the *Time* chapter's slot drift placeholders wait on;
 cite the network and the date with any number taken from it.
 
+`npm run build-epub` builds the EPUB edition into `build/`, and
+`npm run build-epub-draft -- --reviewer "<name>"` builds a review copy of it, named on the title page
+and at the head of every chapter with the commit it was built from. It reads the chapters, footnotes,
+figures and quotes through `scripts/manuscript.mjs`, the same module the PDF build uses, so a change
+to how the manuscript is read goes there and reaches both editions.
+
 `npm run resize-cover` sizes the full-wrap cover export (`assets/cover-wrap-paperback.pdf`) for KDP, and
 `npm run resize-cover -- --format hardcover` sizes the hardcover case wrap (`assets/cover-wrap-hardcover.pdf`);
 the math and the workflow are in `PRINT-SPECIFICATION.md` under Cover and Hardcover.

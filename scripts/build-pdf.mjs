@@ -14,18 +14,31 @@
 //        npm run build-pdf-digital
 
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from "node:fs";
-import { execFileSync } from "node:child_process";
-import { join, dirname, resolve, basename } from "node:path";
+import { join, dirname, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { marked } from "marked";
 import { chromium } from "playwright-core";
 import { PDFArray, PDFDocument, PDFName } from "pdf-lib";
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-
-const TITLE = "Building Financial Software on Solana";
-const AUTHOR = "Mike MacCana";
+import {
+  AUTHOR,
+  TITLE,
+  advanceNoteFor,
+  assertFiguresInlined,
+  bareAddress,
+  chapterPaths,
+  describeCommit,
+  inlineFigures,
+  isPreludeItem,
+  partForPath,
+  prepareMarkdown,
+  printedAddress,
+  rasterizeCover,
+  readChapter,
+  repoRoot,
+  reviewerRuleViolation,
+  typographicQuotes,
+} from "./manuscript.mjs";
 
 // Page sizes, in inches. "paperback" is what the book is printed at: 7.44 x 9.69
 // is the KDP standard trim closest in proportion to the 7 x 9.19 technical
@@ -130,11 +143,8 @@ const BOTTOM_MARGIN_IN = PAGE_SIZES[sizeName].bottomMarginIn;
 const TEXT_WIDTH_IN = +(PAGE_WIDTH_IN - 2 * SIDE_MARGIN_IN).toFixed(2);
 
 const isFinal = process.env.FINAL === "1";
-// A reviewer's copy exists to be traced back to its reviewer, so a final build
-// carrying one is a contradiction rather than a combination, and a draft
-// without one is a copy nobody can trace.
-if (isFinal && reviewerName) die("A final build cannot carry --reviewer: a review copy is not final.");
-if (!isFinal && !reviewerName) die("A draft is an advance review copy and needs --reviewer \"<name>\".");
+const reviewerProblem = reviewerRuleViolation(isFinal, reviewerName);
+if (reviewerProblem) die(reviewerProblem);
 
 // Reading and review copies leave the cover off: the art is not what is being
 // read, and the interior's page count is what a printer quotes against.
@@ -166,36 +176,14 @@ mkdirSync(dirname(outputPath), { recursive: true });
 // repository, and it lands in an HTML element and a CSS content string, so it
 // is escaped for each. A name carrying a quote would otherwise end the CSS
 // string and take the rest of the footer rule with it.
-const escapeHtml = (text) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escapeCssString = (text) =>
   text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " ");
 
 const buildDate = new Date().toISOString().slice(0, 10);
 
-// A reviewer's copy also carries the commit it was built from. The manuscript
-// changes daily, and a build date does not say which of that day's commits a
-// piece of feedback was written against; the hash does. A build from a
-// working tree with uncommitted changes is marked as such, because its text
-// matches no commit exactly. Missing git is a warning rather than a failure:
-// the copy is still usable, it just cannot be traced.
-const git = (...args) =>
-  execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-function describeCommit() {
-  try {
-    const hash = git("rev-parse", "--short", "HEAD");
-    const dirty = git("status", "--porcelain", "--untracked-files=no") !== "";
-    return dirty ? `${hash}-dirty` : hash;
-  } catch {
-    console.warn("Could not read the git commit; the review copy will not name one.");
-    return "";
-  }
-}
 const commit = reviewerName ? describeCommit() : "";
 
-const advanceNote = reviewerName
-  ? `Advance review copy for ${escapeHtml(reviewerName)}. Please don't redistribute. Built ${buildDate}${commit ? ` from commit ${escapeHtml(commit)}` : ""}.`
-  : "";
+const advanceNote = advanceNoteFor(reviewerName, buildDate, commit);
 const draftFooter = isFinal
   ? ""
   : `@bottom-left { content: "PRERELEASE DRAFT (${buildDate})\\A NOT FOR DISTRIBUTION"; white-space: pre; font-family: Gelasio, Georgia, serif; font-size: 8pt; letter-spacing: 0.02em; color: #999; }`;
@@ -207,75 +195,6 @@ const reviewerFooter = reviewerName
   ? `@bottom-right { content: "${escapeCssString(reviewerStamp)}"; font-family: Gelasio, Georgia, serif; font-size: 8pt; letter-spacing: 0.02em; color: #999; }`
   : "";
 const suppressReviewerFooter = reviewerName ? " @bottom-right { content: none; }" : "";
-
-// Chapter order comes from the reader-facing table of contents: every
-// relative .md link, in document order.
-const toc = readFileSync(join(repoRoot, "TABLE-OF-CONTENTS.md"), "utf8");
-const chapterPaths = [...toc.matchAll(/\]\(((?!https?:)[^)#]+\.md)\)/g)]
-  .map((match) => match[1])
-  .filter((path, index, all) => all.indexOf(path) === index);
-
-const idForPath = (path) => "ch-" + path.replace(/\.md$/, "").replace(/[^a-z0-9]+/gi, "-");
-
-// Footnotes are written in the syntax GitHub renders: a [^label] call in the
-// prose, and a [^label]: line at the foot of the chapter carrying the note.
-// Paged.js sets a note at the bottom of whatever page its call lands on, and
-// it finds the note by looking where the call is, so the note's text is
-// spliced back in at the call site as a span the stylesheet floats. The
-// definition line itself is dropped: it is a place to write the note, not a
-// place it is printed.
-const footnoteCall = /\[\^([^\]\s]+)\]/g;
-const footnoteDefinition = /^\[\^([^\]\s]+)\]:[ \t]*(.*)$\n?/gm;
-
-function inlineFootnotes(markdown, path) {
-  const notes = new Map();
-  const prose = markdown.replace(footnoteDefinition, (whole, label, text) => {
-    if (notes.has(label)) throw new Error(`${path}: footnote [^${label}] is defined twice`);
-    notes.set(label, text.trim());
-    return "";
-  });
-  const used = new Set();
-  const withNotes = prose.replace(footnoteCall, (whole, label) => {
-    if (!notes.has(label)) throw new Error(`${path}: footnote [^${label}] has no definition`);
-    used.add(label);
-    return `<span class="footnote">${notes.get(label)}</span>`;
-  });
-  for (const label of notes.keys()) {
-    if (!used.has(label)) throw new Error(`${path}: footnote [^${label}] is defined but never called`);
-  }
-  return withNotes;
-}
-
-// Rewrite intra-book links to in-document anchors, and mark FIGURE
-// placeholders so the stylesheet can box them.
-function prepareMarkdown(markdown, path) {
-  return inlineFootnotes(markdown, path)
-    .replace(/\*\*\[FIGURE: ([^\]]+)\]\*\*/g, '<div class="figure-placeholder">FIGURE: $1</div>')
-    .replace(/\]\(((?:\.\.\/)?(?!https?:)[^)#]+\.md)(#[^)]*)?\)/g, (whole, link) => "](#" + idForPath(link.replace(/^\.\.\//, "")) + ")");
-}
-
-const cleanTitle = (raw) => raw.replace(/[*_`]/g, "");
-
-// Parts come from "## Part N: Title" headings in the table of contents, and a
-// chapter belongs to the part heading above it. Any other H2 (Prelude, the
-// Introduction, the Glossary) closes the current part, so those chapters sit
-// outside the numbered parts and get no divider page.
-const partForPath = new Map();
-{
-  let current = null;
-  for (const line of toc.split("\n")) {
-    const partHeading = line.match(/^##\s+(Part\s+[IVXL]+):\s*(.+?)\s*$/);
-    if (partHeading) {
-      current = { label: partHeading[1], title: cleanTitle(partHeading[2]) };
-      continue;
-    }
-    if (/^##\s/.test(line)) current = null;
-    if (!current) continue;
-    for (const link of line.matchAll(/\]\(((?!https?:)[^)#]+\.md)\)/g)) {
-      if (!partForPath.has(link[1])) partForPath.set(link[1], current);
-    }
-  }
-}
 
 // Justified text has to absorb a long unbreakable identifier somewhere, and it
 // goes into the word spaces of the line before, which is why a paragraph naming
@@ -329,17 +248,6 @@ const breakableUrl = (text) => {
 // holding the paper edition cannot click anything. Book-internal
 // cross-references were rewritten to #anchors by prepareMarkdown, so they do
 // not match here and stay plain prose.
-// What a reader sees. The scheme is printed, because it is part of the address
-// and because technical publishing prints it: O'Reilly sets a link as "words
-// (https://host/path)". A leading www is not, being a subdomain nobody types
-// and every browser supplies. So the printed form and the link can differ, and
-// the link is the one a click follows: it keeps the www it was written with.
-const printedAddress = (href) => href.replace(/^(https?:\/\/)www\./, "$1").replace(/\/$/, "");
-
-// The manuscript writes a link's text as the host and path alone, so that is
-// what the shape test below compares against. Keeping it derived from the
-// printed form means the two cannot drift apart.
-const bareAddress = (href) => printedAddress(href).replace(/^https?:\/\//, "");
 const markUrls = (html) =>
   html.replace(/<a href="(https?:[^"]+)">([^<]+)<\/a>/g, (whole, href, text) =>
     bareAddress(href) === text.replace(/\/$/, "")
@@ -352,98 +260,20 @@ const markUrls = (html) =>
       : `${whole} (<span class="url">${breakableUrl(printedAddress(href))}</span>)`,
   );
 
-// Typographic quotes. The manuscript is typed with the straight apostrophe and
-// the straight double quote, one form each so that grep and the lint see one
-// thing, and this is where they become the marks a typeset book carries: the
-// apostrophe ’ and the pair “ ”. That is the convention of every technical
-// publisher (O'Reilly's house style sets them so), and a straight quote in
-// running text is the one typewriter habit a reader notices on a printed page.
-// Code keeps its straight quotes, in a span or a block, because "offer" in a
-// seed is the byte the program compares and not a mark of speech. Only text
-// runs are touched, so attributes, scripts, and styles pass through, and the
-// inlined figures get the same treatment as the captions beneath them.
-//
-// A double quote opens when nothing, whitespace, or an opening bracket comes
-// before it and closes otherwise; the character before is tracked across
-// inline tags so that ("<em>x</em>") and <em>word</em>" both come out right.
-// A single quote is always an apostrophe: the manuscript never nests a
-// quotation inside a quotation, and the lint holds it to that, so 'til and
-// '90s also print as the elisions they are.
-const untouchedElements = new Set(["code", "pre", "script", "style"]);
-const inlineElements = new Set(["a", "abbr", "b", "em", "i", "small", "span", "strong", "sub", "sup", "tspan"]);
-const typographicQuotes = (html) => {
-  let out = "";
-  let previous = "";
-  let untouchedUntil = null;
-  for (const token of html.split(/(<[^>]+>)/)) {
-    if (token.startsWith("<")) {
-      out += token;
-      const name = token.match(/^<\/?([a-zA-Z][a-zA-Z0-9]*)/)?.[1]?.toLowerCase();
-      if (untouchedUntil) {
-        if (token.startsWith("</") && name === untouchedUntil) untouchedUntil = null;
-      } else if (untouchedElements.has(name) && !token.startsWith("</")) {
-        untouchedUntil = name;
-      } else if (name && !inlineElements.has(name)) {
-        previous = "";
-      }
-      continue;
-    }
-    if (untouchedUntil || token === "") {
-      out += token;
-      continue;
-    }
-    const text = token.replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-    out += text.replace(/["']/g, (quote, index) => {
-      if (quote === "'") return "’";
-      const before = index === 0 ? previous : text[index - 1];
-      return before === "" || /[\s(\[{‘“]/.test(before) ? "“" : "”";
-    });
-    previous = text.at(-1);
-  }
-  return out;
-};
-
 const sections = chapterPaths.map((path) => {
-  const markdown = readFileSync(join(repoRoot, path), "utf8");
-  const id = idForPath(path);
-  const subsections = [...markdown.matchAll(/^## (.+)$/gm)].map((match, index) => ({
-    id: `${id}-s${index + 1}`,
-    title: cleanTitle(match[1]),
-  }));
+  const { markdown, id, title, subsections } = readChapter(path);
   let htmlSubIndex = 0;
-  const htmlWithCode = marked
-    .parse(prepareMarkdown(markdown, path), { mangle: false, headerIds: false })
-    .replace(/<h2>/g, () => `<h2 id="${id}-s${++htmlSubIndex}">`)
-    // Inline SVG figures so the single-file HTML needs no external assets;
-    // the image's alt text becomes the printed caption, and a figure whose
-    // headline and annotations already say everything carries none, so an
-    // empty alt prints no caption element at all. The paragraph marked
-    // wraps the image in goes with it: a <figure> inside a <p> is invalid
-    // HTML, and the browser mends it by closing the paragraph early, which
-    // left an empty <p> between each heading and the figure under it. Paged.js
-    // keeps a heading on the page of whatever element follows it in the
-    // source (the stylesheet's break-after: avoid), and the empty paragraph
-    // was that element, so the figure was free to start the next page with
-    // its heading stranded at the foot of the one before.
-    .replace(/<p><img src="([^"]+\.svg)" alt="([^"]*)"[^>]*><\/p>/g, (whole, src, alt) => {
-      const svg = readFileSync(join(repoRoot, dirname(path), src), "utf8");
-      return `<figure>${svg}${alt ? `<figcaption>${alt}</figcaption>` : ""}</figure>`;
-    })
+  const htmlWithCode = inlineFigures(
+    marked
+      .parse(prepareMarkdown(markdown, path), { mangle: false, headerIds: false })
+      .replace(/<h2>/g, () => `<h2 id="${id}-s${++htmlSubIndex}">`),
+    path,
+  )
     .replace(/<code>([^<]+)<\/code>/g, (whole, text) => `<code>${breakableIdentifier(text)}</code>`);
-  // A figure that was not alone in its paragraph is not inlined above, and
-  // would print as a broken image.
-  const missed = htmlWithCode.match(/<img [^>]*\.svg[^>]*>/);
-  if (missed) throw new Error(`${path}: figure not inlined, is it on a line of its own? ${missed[0]}`);
+  assertFiguresInlined(htmlWithCode, path);
   const html = markUrls(htmlWithCode);
-  const title = cleanTitle((markdown.match(/^# (.+)$/m) ?? [null, basename(path, ".md")])[1]);
   return { id, title, html, path, subsections };
 });
-
-// Front and back matter: unnumbered, no table-of-contents row, sharing one
-// page flow. Acknowledgements sit at the back because that list grows with
-// every edition and is for the people named, not for the reader.
-const isPreludeItem = (path) =>
-  (path.startsWith("prelude/") && !path.endsWith("introduction.md")) || path.startsWith("postlude/");
 
 
 // The end mark. Magazines close every article with a small device so that a
@@ -555,48 +385,12 @@ const browser = await chromium.launch({
   args: ["--allow-file-access-from-files"],
 });
 
-// The cover is authored as a print-ready PDF. Vector PDF covers proved
-// fragile: both pdf-lib merge strategies produced files whose transparency
-// masks and gradients render incorrectly in Quartz viewers (macOS Preview).
-// So the cover is rasterized at print resolution (300dpi) with pdf.js and
-// printed as page one of the book itself: a flat image renders identically
-// in every viewer, and no PDF post-processing is needed at all.
-async function rasterizeCover(coverPdfPath) {
-  const stagePath = join(workDir, "cover-stage.html");
-  writeFileSync(stagePath, "<!doctype html><title>cover</title>");
-  const page = await browser.newPage();
-  await page.goto(pathToFileURL(stagePath).href);
-  const dataUrl = await page.evaluate(
-    async ({ pdfjsUrl, workerUrl, pdfB64, targetWidth }) => {
-      const pdfjs = await import(pdfjsUrl);
-      pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-      const bytes = Uint8Array.from(atob(pdfB64), (c) => c.charCodeAt(0));
-      const doc = await pdfjs.getDocument({ data: bytes }).promise;
-      const first = await doc.getPage(1);
-      const viewport = first.getViewport({ scale: targetWidth / first.getViewport({ scale: 1 }).width });
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(viewport.width);
-      canvas.height = Math.round(viewport.height);
-      await first.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-      return canvas.toDataURL("image/png");
-    },
-    {
-      pdfjsUrl: pathToFileURL(join(repoRoot, "node_modules", "pdfjs-dist", "legacy", "build", "pdf.mjs")).href,
-      workerUrl: pathToFileURL(join(repoRoot, "node_modules", "pdfjs-dist", "legacy", "build", "pdf.worker.mjs")).href,
-      pdfB64: readFileSync(coverPdfPath).toString("base64"),
-      targetWidth: PAGE_WIDTH_IN * 300,
-    },
-  );
-  await page.close();
-  return dataUrl;
-}
-
 const coverPdfPath = join(repoRoot, "assets", "cover.pdf");
 let coverContent = "&nbsp;";
 if (!includeCover) {
   coverContent = "";
 } else if (existsSync(coverPdfPath)) {
-  coverContent = `<img src="${await rasterizeCover(coverPdfPath)}" alt="">`;
+  coverContent = `<img src="${await rasterizeCover(browser, workDir, coverPdfPath, PAGE_WIDTH_IN * 300)}" alt="">`;
 } else {
   console.warn("assets/cover.pdf not found; the cover page is blank");
 }
