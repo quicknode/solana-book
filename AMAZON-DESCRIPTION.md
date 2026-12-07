@@ -1,6 +1,6 @@
 # Amazon product description
 
-*The book description for the Amazon listing, as pasted into KDP's description field, which takes this HTML. It follows the back cover: the same quotes in the same order, the same opening and audience sentences, and the cover's bullets, with the field's room used for the ten programs. The field allows 4,000 characters including tags; this is about 3,550.*
+*The book description for the Amazon listing, as pasted into KDP's description field, which takes this HTML. It follows the back cover: the same quotes in the same order, the same opening and audience sentences, and the cover's bullets, with the field's room used for the ten programs. The field allows 4,000 characters including tags; this is about 3,560. Amazon drops the space below a list, so each `</ul>` is followed by a `<br>` to put it back.*
 
 ---
 
@@ -34,6 +34,7 @@
 	<li>An options exchange, for fully collateralized calls and puts</li>
 	<li>A perpetual futures venue, for leveraged bets on a price</li>
 </ul>
+<br>
 
 <p>With this book, you will:</p>
 
@@ -44,6 +45,7 @@
 	<li>Defend against the attacks that drain financial programs, with tests that prove each defense holds</li>
 	<li>Use the companion AI plugin to create, reason about, and understand Solana programs</li>
 </ul>
+<br>
 
 <p>Solana moves fast, but this book teaches the layer that has not changed since Solana launched: accounts, instruction handlers, the arithmetic of money, and the checks that keep a program secure. For software engineers, the open companion repository implements every program in Anchor 1, Anchor 2, and Quasar, and stays up to date with the latest releases of Solana and each framework.</p>
 
