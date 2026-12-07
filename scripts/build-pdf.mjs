@@ -246,12 +246,82 @@ function inlineFootnotes(markdown, path) {
   return withNotes;
 }
 
+// The id GitHub gives a heading when it renders the manuscript, which is what
+// the manuscript's #fragment links name: [address](#address) in the glossary
+// is the "### address" heading below it.
+const githubSlug = (markdownOrHtml) =>
+  marked
+    .parseInline(markdownOrHtml)
+    .replace(/<[^>]+>/g, "")
+    .replace(/&[a-z]+;|&#\d+;/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}_\- ]/gu, "")
+    .replace(/ /g, "-");
+
+const partId = (part) => githubSlug(part.label);
+
+// A link into the table of contents names one of its headings. The printed
+// book has a page for each part, so a part's heading leads to that page; any
+// other heading leads to the first chapter listed under it, which is where the
+// reader following it wants to start; anything else leads to the contents.
+const tocTargets = new Map();
+{
+  let pending = [];
+  for (const line of toc.split("\n")) {
+    const heading = line.match(/^#{2,6}\s+(.+?)\s*$/);
+    if (heading) {
+      const partHeading = heading[1].match(/^(Part\s+[IVXL]+):/);
+      if (partHeading) tocTargets.set(githubSlug(heading[1]), githubSlug(partHeading[1]));
+      else pending.push(githubSlug(heading[1]));
+    }
+    const link = line.match(/\]\(((?!https?:)[^)#]+\.md)\)/);
+    if (link) {
+      for (const slug of pending) tocTargets.set(slug, idForPath(link[1]));
+      pending = [];
+    }
+  }
+}
+
 // Rewrite intra-book links to in-document anchors, and mark FIGURE
-// placeholders so the stylesheet can box them.
+// placeholders so the stylesheet can box them. A link to another chapter goes
+// to the chapter's opening; one into the table of contents goes where
+// tocTargets says.
 function prepareMarkdown(markdown, path) {
   return inlineFootnotes(markdown, path)
     .replace(/\*\*\[FIGURE: ([^\]]+)\]\*\*/g, '<div class="figure-placeholder">FIGURE: $1</div>')
-    .replace(/\]\(((?:\.\.\/)?(?!https?:)[^)#]+\.md)(#[^)]*)?\)/g, (whole, link) => "](#" + idForPath(link.replace(/^\.\.\//, "")) + ")");
+    .replace(/\]\(((?:\.\.\/)?(?!https?:)[^)#]+\.md)(#[^)]*)?\)/g, (whole, link, fragment) => {
+      const target = link.replace(/^\.\.\//, "");
+      if (target === "TABLE-OF-CONTENTS.md") return "](#" + (tocTargets.get(fragment?.slice(1)) ?? "contents") + ")";
+      return "](#" + idForPath(target) + ")";
+    });
+}
+
+// A link within a chapter names a heading by its GitHub slug. The PDF is one
+// document, and the glossary and a chapter can each have a heading called
+// "Address", so a heading's id carries its chapter's prefix, and the chapter's
+// own #slug links are rewritten to match. A ## section keeps the id the table
+// of contents links to; a link naming it by slug is pointed there. Slugs are
+// counted in document order across every level, as GitHub counts them, so a
+// repeated heading gets the -1 suffix GitHub would give it.
+function withHeadingIds(html, id) {
+  const slugs = new Map();
+  const used = new Map();
+  const withIds = html.replace(/<h([2-6])((?: id="[^"]*")?)>([\s\S]*?)<\/h\1>/g, (whole, level, existing, inner) => {
+    const base = githubSlug(inner);
+    const count = used.get(base) ?? 0;
+    used.set(base, count + 1);
+    const slug = count ? `${base}-${count}` : base;
+    if (existing) {
+      slugs.set(slug, existing.slice(5, -1));
+      return whole;
+    }
+    slugs.set(slug, `${id}-${slug}`);
+    return `<h${level} id="${id}-${slug}">${inner}</h${level}>`;
+  });
+  return withIds.replace(/href="#([^"]+)"/g, (whole, fragment) =>
+    slugs.has(decodeURIComponent(fragment)) ? `href="#${slugs.get(decodeURIComponent(fragment))}"` : whole,
+  );
 }
 
 const cleanTitle = (raw) => raw.replace(/[*_`]/g, "");
@@ -411,9 +481,10 @@ const sections = chapterPaths.map((path) => {
     title: cleanTitle(match[1]),
   }));
   let htmlSubIndex = 0;
-  const htmlWithCode = marked
+  const parsed = marked
     .parse(prepareMarkdown(markdown, path), { mangle: false, headerIds: false })
-    .replace(/<h2>/g, () => `<h2 id="${id}-s${++htmlSubIndex}">`)
+    .replace(/<h2>/g, () => `<h2 id="${id}-s${++htmlSubIndex}">`);
+  const htmlWithCode = withHeadingIds(parsed, id)
     // Inline SVG figures so the single-file HTML needs no external assets;
     // the image's alt text becomes the printed caption, and a figure whose
     // headline and annotations already say everything carries none, so an
@@ -528,7 +599,7 @@ const body = sections
     // A part opens with its own page, carrying the label and the part's name.
     const opensPart = part && part !== bodyPart;
     const divider = opensPart
-      ? `<section class="part-divider"><p class="part-label">${part.label}</p><h1>${part.title}</h1></section>\n`
+      ? `<section class="part-divider" id="${partId(part)}"><p class="part-label">${part.label}</p><h1>${part.title}</h1></section>\n`
       : "";
     // The divider page is a right-hand page with a blank reverse, so the
     // part's first chapter is pushed to the next right-hand page too.
@@ -899,7 +970,7 @@ ${includeCover ? `<div class="cover">${coverContent}</div>` : ""}
   <div class="author">${AUTHOR}</div>
   <div class="note">${typographicQuotes(advanceNote)}</div>
 </div>
-<nav class="book-toc">
+<nav class="book-toc" id="contents">
   <h1>Contents</h1>
   <ol>${typographicQuotes(printedToc)}</ol>
 </nav>
@@ -936,6 +1007,17 @@ await page.evaluate(() => {
     if (pageEl && pg) pg.textContent = pageEl.getAttribute("data-page-number");
   }
 });
+
+// A cross-reference whose target the book does not contain prints as text that
+// looks like a link and goes nowhere when clicked, and nothing else would say
+// so. Collect them here and fail the build below, once the browser is closed.
+const danglingLinks = await page.evaluate(() =>
+  [...new Set(
+    [...document.querySelectorAll('a[href^="#"]')]
+      .map((link) => link.getAttribute("href"))
+      .filter((href) => !document.getElementById(decodeURIComponent(href.slice(1)))),
+  )],
+);
 
 // An address may break across lines; where it points may not. A wrapped link
 // is printed as an annotation per line, and the whole href belongs on every
@@ -1159,6 +1241,12 @@ const splitDestinations = [...printedDestinations.keys()].filter((destination) =
 if (splitDestinations.length > 0) {
   console.error(`\n${splitDestinations.length} link(s) point somewhere the book does not:`);
   for (const destination of splitDestinations) console.error(`  ${destination}`);
+  process.exitCode = 1;
+}
+
+if (danglingLinks.length > 0) {
+  console.error(`\n${danglingLinks.length} cross-reference(s) point at nothing in the book:`);
+  for (const href of danglingLinks) console.error(`  ${href}`);
   process.exitCode = 1;
 }
 
