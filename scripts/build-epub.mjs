@@ -159,6 +159,23 @@ const withFigureIdsScoped = (html) =>
       .replace(/(href=")#([^"]+)"/g, (whole, start, id) => (ids.has(id) ? `${start}#${prefix}${id}"` : whole));
   });
 
+// The figures are drawn for white paper: no background of their own, and one
+// text colour set on the root <svg> for every label to inherit. A reader's
+// dark mode restyles that root, and CSS outranks the attribute, so the labels
+// turned the reader's light text colour: white on the black page, and white
+// inside the figure's white boxes. Each figure is therefore given its own
+// sheet of paper, a white rectangle under everything else, and its root's
+// colour and face are carried by a group inside it, where a restyled root no
+// longer reaches what the labels inherit. The figure files stay as they are;
+// the PDF prints them on paper already.
+const onPaper = (html) =>
+  html.replace(/<svg([^>]*)>([\s\S]*?)<\/svg>/g, (whole, attributes, content) => {
+    const inherited = ["fill", "font-family"]
+      .map((name) => attributes.match(new RegExp(`\\s${name}="[^"]*"`))?.[0] ?? "")
+      .join("");
+    return `<svg${attributes}><rect width="100%" height="100%" fill="#fff"/><g${inherited}>${content}</g></svg>`;
+  });
+
 const sections = chapterPaths.map((path) => {
   const { markdown, id, title, subsections } = readChapter(path);
   const notes = [];
@@ -188,7 +205,7 @@ const sections = chapterPaths.map((path) => {
         .join("\n")}\n</section>`
     : "";
   const stamp = reviewerName ? `<p class="review-stamp">${xml(reviewerStamp)}</p>\n` : "";
-  const html = typographicQuotes(markUrls(`${stamp}${withFigureIdsScoped(bodyHtml)}${notesHtml}`));
+  const html = typographicQuotes(markUrls(`${stamp}${onPaper(withFigureIdsScoped(bodyHtml))}${notesHtml}`));
   return { id, title, html, path, subsections, file: fileForPath(path), isPrelude: isPreludeItem(path) };
 });
 
@@ -382,7 +399,9 @@ th, td { border: 1px solid #999; padding: 0.3em 0.5em; text-align: left; vertica
 th { background: #ececea; }
 table p { margin: 0; }
 figure { margin: 1.2em 0; text-align: center; page-break-inside: avoid; break-inside: avoid; }
-figure svg { width: 100%; max-width: 100%; height: auto; }
+/* The figure's own white sheet (see onPaper), repeated in CSS for readers that
+   paint over the rectangle, and asked to stay light in a dark theme. */
+figure svg { width: 100%; max-width: 100%; height: auto; background: #fff; color-scheme: light; border-radius: 4px; }
 figcaption { font-size: 0.85em; font-style: italic; color: #444; text-align: left; margin-top: 0.3em; }
 .figure-placeholder { border: 1px dashed #888; padding: 0.45em 0.6em; margin: 0.6em 0; font-style: italic; font-size: 0.9em; }
 sup { line-height: 0; }
