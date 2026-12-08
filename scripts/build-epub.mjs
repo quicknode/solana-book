@@ -16,9 +16,11 @@ import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 
 import { createHash } from "node:crypto";
 import { join, dirname, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import { marked } from "marked";
 import { chromium } from "playwright-core";
 import { zipSync, strToU8 } from "fflate";
+import UPNG from "upng-js";
 import {
   AUTHOR,
   TITLE,
@@ -143,37 +145,24 @@ const markUrls = (html) =>
 let footnoteNumber = 0;
 
 
-// Figures are drawn as standalone files, and two in one chapter may each
-// define a marker under the same id. The PDF tolerates the clash; an EPUB
-// content document may not have it, so each figure's ids are given a prefix
-// of their own, along with every reference to them inside that figure.
-let figureNumber = 0;
-const withFigureIdsScoped = (html) =>
+// Figures go into the EPUB as pictures, not as inline SVG. Readers restyle
+// SVG text in their dark themes, and they do it with rules an SVG cannot
+// override: one turned the labels white on the black page, and once the
+// figures had a white sheet of their own, another turned every label white on
+// that. A picture is the one form every reader shows as it was drawn. So each
+// figure is replaced here by an <img> and kept for drawing once the browser is
+// up; the stylesheet darkens the pictures in readers that report a dark theme.
+// The alt text is the figure's own labels in drawing order, which is what it
+// says; its caption stays beneath it as text.
+const figures = [];
+const asPicture = (html) =>
   html.replace(/<svg[\s\S]*?<\/svg>/g, (svg) => {
-    const prefix = `fig${++figureNumber}-`;
-    const ids = new Set([...svg.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));
-    if (!ids.size) return svg;
-    return svg
-      .replace(/(\sid=")([^"]+)"/g, (whole, start, id) => `${start}${prefix}${id}"`)
-      .replace(/url\(#([^)]+)\)/g, (whole, id) => (ids.has(id) ? `url(#${prefix}${id})` : whole))
-      .replace(/(href=")#([^"]+)"/g, (whole, start, id) => (ids.has(id) ? `${start}#${prefix}${id}"` : whole));
-  });
-
-// The figures are drawn for white paper: no background of their own, and one
-// text colour set on the root <svg> for every label to inherit. A reader's
-// dark mode restyles that root, and CSS outranks the attribute, so the labels
-// turned the reader's light text colour: white on the black page, and white
-// inside the figure's white boxes. Each figure is therefore given its own
-// sheet of paper, a white rectangle under everything else, and its root's
-// colour and face are carried by a group inside it, where a restyled root no
-// longer reaches what the labels inherit. The figure files stay as they are;
-// the PDF prints them on paper already.
-const onPaper = (html) =>
-  html.replace(/<svg([^>]*)>([\s\S]*?)<\/svg>/g, (whole, attributes, content) => {
-    const inherited = ["fill", "font-family"]
-      .map((name) => attributes.match(new RegExp(`\\s${name}="[^"]*"`))?.[0] ?? "")
-      .join("");
-    return `<svg${attributes}><rect width="100%" height="100%" fill="#fff"/><g${inherited}>${content}</g></svg>`;
+    const file = `fig-${figures.length + 1}.png`;
+    figures.push({ file, svg: typographicQuotes(svg) });
+    const labels = [...svg.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)]
+      .map((match) => match[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+    return `<img src="../images/${file}" alt="${labels.join("; ").replace(/"/g, "&quot;")}"/>`;
   });
 
 const sections = chapterPaths.map((path) => {
@@ -205,7 +194,7 @@ const sections = chapterPaths.map((path) => {
         .join("\n")}\n</section>`
     : "";
   const stamp = reviewerName ? `<p class="review-stamp">${xml(reviewerStamp)}</p>\n` : "";
-  const html = typographicQuotes(markUrls(`${stamp}${onPaper(withFigureIdsScoped(bodyHtml))}${notesHtml}`));
+  const html = typographicQuotes(markUrls(`${stamp}${asPicture(bodyHtml)}${notesHtml}`));
   return { id, title, html, path, subsections, file: fileForPath(path), isPrelude: isPreludeItem(path) };
 });
 
@@ -213,7 +202,7 @@ const sections = chapterPaths.map((path) => {
 // a figure's SVG with its XML declaration still on top. An EPUB content
 // document must be well-formed XML, so each chapter is parsed by Chromium's
 // HTML parser, the one the PDF build already lays it out with, and written
-// back out with XMLSerializer. That also gives the inline SVG its namespace.
+// back out with XMLSerializer.
 // The same Chromium the PDF build finds.
 const defaultChromiumPath = existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : "/opt/homebrew/bin/chromium";
 const browser = await chromium.launch({
@@ -234,6 +223,48 @@ const toXhtml = (fragments) =>
     });
   }, fragments);
 const chapterXhtml = await toXhtml(sections.map((section) => section.html));
+
+// Each figure is drawn alone on white at its own width, at twice the pixel
+// density, which is sharp on a tablet and keeps the book a sensible size. The
+// faces are the PDF's, Denim INK included where this machine has it, so a
+// figure's labels are set as they are on the printed page.
+const fontFace = (family, file, weight, style) =>
+  existsSync(join(repoRoot, "assets", "fonts", file))
+    ? `@font-face { font-family: "${family}"; src: url("${pathToFileURL(join(repoRoot, "assets", "fonts", file)).href}"); font-weight: ${weight}; font-style: ${style}; }`
+    : "";
+const figureFaces = [
+  ["Denim INK", "DenimINK-Regular.ttf", "normal", "normal"],
+  ["Denim INK", "DenimINK-RegularItalic.ttf", "normal", "italic"],
+  ["Denim INK", "DenimINK-Bold.ttf", "bold", "normal"],
+  ["Denim INK", "DenimINK-BoldItalic.ttf", "bold", "italic"],
+  ["DejaVu Sans Mono", "DejaVuSansMono.ttf", "normal", "normal"],
+  ["DejaVu Sans Mono", "DejaVuSansMono-Bold.ttf", "bold", "normal"],
+  ["DejaVu Sans Mono", "DejaVuSansMono-Oblique.ttf", "normal", "italic"],
+  ["DejaVu Sans Mono", "DejaVuSansMono-BoldOblique.ttf", "bold", "italic"],
+]
+  .map((face) => fontFace(...face))
+  .join("\n");
+const figurePage = await browser.newPage({ deviceScaleFactor: 2 });
+const figureStage = join(workDir, "figure.html");
+const figureImages = [];
+for (const { file, svg } of figures) {
+  const width = Number(svg.match(/viewBox="[\d.\s-]*?\s([\d.]+)\s+[\d.]+"/)?.[1] ?? 640);
+  writeFileSync(
+    figureStage,
+    `<!doctype html><html><head><meta charset="utf-8"><style>${figureFaces}
+html, body { margin: 0; background: #fff; }
+svg { display: block; width: ${width}px; height: auto; }</style></head><body>${svg}</body></html>`,
+  );
+  await figurePage.goto(pathToFileURL(figureStage).href);
+  await figurePage.evaluate(() => document.fonts.ready);
+  // A figure is a few inks and their antialiased edges, so 64 colours draw it
+  // without a visible change, at under half the bytes of the browser's
+  // full-colour PNG; the whole set would otherwise be most of the book's size.
+  const shot = await figurePage.locator("svg").first().screenshot({ type: "png" });
+  const decoded = UPNG.decode(shot.buffer.slice(shot.byteOffset, shot.byteOffset + shot.length));
+  const content = Buffer.from(UPNG.encode(UPNG.toRGBA8(decoded), decoded.width, decoded.height, 64));
+  figureImages.push({ file, content });
+}
 
 // The cover is the print cover, rasterized: 1600 pixels wide is what the
 // stores ask for and comfortably sharp on a tablet.
@@ -308,7 +339,6 @@ for (const [index, section] of sections.entries()) {
     id: section.id,
     href: `text/${section.file}`,
     type: "application/xhtml+xml",
-    properties: chapterXhtml[index].includes("<svg") ? "svg" : "",
     content: contentDocument(section.title, `<section class="${classes}" id="${section.id}-section">\n${chapterXhtml[index]}\n</section>`, {
       type: section === firstChapter ? "bodymatter" : "",
     }),
@@ -390,18 +420,31 @@ h1 { font-size: 1.8em; margin: 0.5em 0 0.8em 0; padding-bottom: 0.2em; border-bo
 h2 { font-size: 1.3em; margin: 1.3em 0 0.5em 0; }
 h3 { font-size: 1.1em; font-style: italic; margin: 1.1em 0 0.4em 0; }
 code, pre { font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size: 0.85em; }
-pre { background: #f4f4f2; padding: 0.5em 0.7em; white-space: pre-wrap; overflow-wrap: break-word; }
-blockquote { margin: 0.7em 0; padding: 0.4em 0.7em; background: #f4f4f2; border-left: 3px solid #888; }
+/* Tints rather than colours, because a reader's theme sets the text colour:
+   a fixed light grey under a dark theme's light text could not be read. A
+   translucent grey darkens a white page and lightens a black one. */
+pre { background: rgba(128, 128, 128, 0.12); padding: 0.5em 0.7em; white-space: pre-wrap; overflow-wrap: break-word; }
+blockquote { margin: 0.7em 0; padding: 0.4em 0.7em; background: rgba(128, 128, 128, 0.12); border-left: 3px solid #888; }
 .url { font-style: italic; overflow-wrap: break-word; }
 ul, ol { padding-left: 1.4em; }
 table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.9em; }
 th, td { border: 1px solid #999; padding: 0.3em 0.5em; text-align: left; vertical-align: top; }
-th { background: #ececea; }
+th { background: rgba(128, 128, 128, 0.18); }
 table p { margin: 0; }
 figure { margin: 1.2em 0; text-align: center; page-break-inside: avoid; break-inside: avoid; }
-/* The figure's own white sheet (see onPaper), repeated in CSS for readers that
-   paint over the rectangle, and asked to stay light in a dark theme. */
-figure svg { width: 100%; max-width: 100%; height: auto; background: #fff; color-scheme: light; border-radius: 4px; }
+figure img { width: 100%; max-width: 100%; height: auto; }
+/* A figure is a picture of dark ink on white. In a reader that says its theme
+   is dark it is turned to light ink on black: inverting swaps paper and ink,
+   and turning the hue half way round puts the greens back to green. A reader
+   that says nothing, or ignores the stylesheet, shows the picture as drawn,
+   on its own white, which stays readable on any page. The second rule is
+   Apple Books, which marks its themes on the root element rather than
+   answering the media query. */
+@media (prefers-color-scheme: dark) {
+  figure img { filter: invert(1) hue-rotate(180deg); }
+}
+:root[__ibooks_internal_theme*="Night"] figure img,
+:root[__ibooks_internal_theme*="Gray"] figure img { filter: invert(1) hue-rotate(180deg); }
 figcaption { font-size: 0.85em; font-style: italic; color: #444; text-align: left; margin-top: 0.3em; }
 .figure-placeholder { border: 1px dashed #888; padding: 0.45em 0.6em; margin: 0.6em 0; font-style: italic; font-size: 0.9em; }
 sup { line-height: 0; }
@@ -427,6 +470,9 @@ section.footnotes p { margin: 0 0 0.5em 0; }
 #ch-prelude-copyright { font-size: 0.85em; }
 `;
 items.push({ id: "css", href: "css/book.css", type: "text/css", spine: false, properties: "", content: css });
+for (const { file, content } of figureImages) {
+  items.push({ id: file.replace(/\.png$/, ""), href: `images/${file}`, type: "image/png", spine: false, properties: "", content });
+}
 items.push({ id: "cover-image", href: "images/cover.jpg", type: "image/jpeg", spine: false, properties: "cover-image", content: coverJpeg });
 
 // A review copy is its own book to a reader's library, so it gets its own
