@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { basename, join, dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { marked } from "marked";
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -97,9 +98,15 @@ export function inlineFootnotes(markdown, path, renderNote = pagedFootnote) {
 
 // Rewrite intra-book links to in-document anchors, and mark FIGURE
 // placeholders so the stylesheet can box them. The PDF is one document, so a
-// chapter is an #anchor in it; the EPUB has a file per chapter and passes
-// hrefForChapter to say where one lives.
-export const chapterAnchor = (path) => "#" + idForPath(path);
+// chapter is an #anchor in it: a link to another chapter goes to the chapter's
+// opening, and one into the table of contents goes where tocTargets says, the
+// contents themselves when it names nothing there. The EPUB has a file per
+// chapter and passes hrefForChapter to say where one lives.
+export const chapterAnchor = (path, fragment = "") => {
+  if (path !== "TABLE-OF-CONTENTS.md") return "#" + idForPath(path);
+  const target = tocTargets.get(fragment);
+  return "#" + (target?.part ? partId(target.part) : target ? idForPath(target.path) : "contents");
+};
 export const rewriteChapterLinks = (markdown, hrefForChapter = chapterAnchor) =>
   markdown.replace(/\]\(((?:\.\.\/)?(?!https?:)[^)#]+\.md)(#[^)]*)?\)/g, (whole, link, fragment) =>
     "](" + hrefForChapter(link.replace(/^\.\.\//, ""), fragment?.slice(1) ?? "") + ")");
@@ -130,6 +137,73 @@ export const partForPath = new Map();
       if (!partForPath.has(link[1])) partForPath.set(link[1], current);
     }
   }
+}
+
+// The id GitHub gives a heading when it renders the manuscript, which is what
+// the manuscript's #fragment links name: [address](#address) in the glossary
+// is the "### address" heading below it.
+export const githubSlug = (markdownOrHtml) =>
+  marked
+    .parseInline(markdownOrHtml)
+    .replace(/<[^>]+>/g, "")
+    .replace(/&[a-z]+;|&#\d+;/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}_\- ]/gu, "")
+    .replace(/ /g, "-");
+
+export const partId = (part) => githubSlug(part.label);
+
+// A link into the table of contents names one of its headings. Each edition
+// has a page for each part, so a part's heading leads to that part; any other
+// heading leads to the first chapter listed under it, which is where the
+// reader following it wants to start. Each slug maps to { part } or { path },
+// and each edition turns that into an address of its own.
+export const tocTargets = new Map();
+{
+  const parts = [...new Set(partForPath.values())];
+  let pending = [];
+  for (const line of toc.split("\n")) {
+    const heading = line.match(/^#{2,6}\s+(.+?)\s*$/);
+    if (heading) {
+      const partHeading = heading[1].match(/^(Part\s+[IVXL]+):/);
+      const part = partHeading && parts.find((candidate) => candidate.label === partHeading[1]);
+      if (part) tocTargets.set(githubSlug(heading[1]), { part });
+      else pending.push(githubSlug(heading[1]));
+    }
+    const link = line.match(/\]\(((?!https?:)[^)#]+\.md)\)/);
+    if (link) {
+      for (const slug of pending) tocTargets.set(slug, { path: link[1] });
+      pending = [];
+    }
+  }
+}
+
+// A link within a chapter names a heading by its GitHub slug. The PDF is one
+// document, and the glossary and a chapter can each have a heading called
+// "Address", so a heading's id carries its chapter's prefix, and the chapter's
+// own #slug links are rewritten to match. A ## section keeps the id the table
+// of contents links to; a link naming it by slug is pointed there. Slugs are
+// counted in document order across every level, as GitHub counts them, so a
+// repeated heading gets the -1 suffix GitHub would give it.
+export function withHeadingIds(html, id) {
+  const slugs = new Map();
+  const used = new Map();
+  const withIds = html.replace(/<h([2-6])((?: id="[^"]*")?)>([\s\S]*?)<\/h\1>/g, (whole, level, existing, inner) => {
+    const base = githubSlug(inner);
+    const count = used.get(base) ?? 0;
+    used.set(base, count + 1);
+    const slug = count ? `${base}-${count}` : base;
+    if (existing) {
+      slugs.set(slug, existing.slice(5, -1));
+      return whole;
+    }
+    slugs.set(slug, `${id}-${slug}`);
+    return `<h${level} id="${id}-${slug}">${inner}</h${level}>`;
+  });
+  return withIds.replace(/href="#([^"]+)"/g, (whole, fragment) =>
+    slugs.has(decodeURIComponent(fragment)) ? `href="#${slugs.get(decodeURIComponent(fragment))}"` : whole,
+  );
 }
 
 // What a reader sees. The scheme is printed, because it is part of the address

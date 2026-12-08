@@ -31,6 +31,7 @@ import {
   inlineFigures,
   isPreludeItem,
   partForPath,
+  partId,
   prepareMarkdown,
   printedAddress,
   rasterizeCover,
@@ -38,6 +39,7 @@ import {
   repoRoot,
   reviewerRuleViolation,
   typographicQuotes,
+  withHeadingIds,
 } from "./manuscript.mjs";
 
 // Page sizes, in inches. "paperback" is what the book is printed at: 7.44 x 9.69
@@ -264,9 +266,12 @@ const sections = chapterPaths.map((path) => {
   const { markdown, id, title, subsections } = readChapter(path);
   let htmlSubIndex = 0;
   const htmlWithCode = inlineFigures(
-    marked
-      .parse(prepareMarkdown(markdown, path), { mangle: false, headerIds: false })
-      .replace(/<h2>/g, () => `<h2 id="${id}-s${++htmlSubIndex}">`),
+    withHeadingIds(
+      marked
+        .parse(prepareMarkdown(markdown, path), { mangle: false, headerIds: false })
+        .replace(/<h2>/g, () => `<h2 id="${id}-s${++htmlSubIndex}">`),
+      id,
+    ),
     path,
   )
     .replace(/<code>([^<]+)<\/code>/g, (whole, text) => `<code>${breakableIdentifier(text)}</code>`);
@@ -358,7 +363,7 @@ const body = sections
     // A part opens with its own page, carrying the label and the part's name.
     const opensPart = part && part !== bodyPart;
     const divider = opensPart
-      ? `<section class="part-divider"><p class="part-label">${part.label}</p><h1>${part.title}</h1></section>\n`
+      ? `<section class="part-divider" id="${partId(part)}"><p class="part-label">${part.label}</p><h1>${part.title}</h1></section>\n`
       : "";
     // The divider page is a right-hand page with a blank reverse, so the
     // part's first chapter is pushed to the next right-hand page too.
@@ -693,7 +698,7 @@ ${includeCover ? `<div class="cover">${coverContent}</div>` : ""}
   <div class="author">${AUTHOR}</div>
   <div class="note">${typographicQuotes(advanceNote)}</div>
 </div>
-<nav class="book-toc">
+<nav class="book-toc" id="contents">
   <h1>Contents</h1>
   <ol>${typographicQuotes(printedToc)}</ol>
 </nav>
@@ -730,6 +735,17 @@ await page.evaluate(() => {
     if (pageEl && pg) pg.textContent = pageEl.getAttribute("data-page-number");
   }
 });
+
+// A cross-reference whose target the book does not contain prints as text that
+// looks like a link and goes nowhere when clicked, and nothing else would say
+// so. Collect them here and fail the build below, once the browser is closed.
+const danglingLinks = await page.evaluate(() =>
+  [...new Set(
+    [...document.querySelectorAll('a[href^="#"]')]
+      .map((link) => link.getAttribute("href"))
+      .filter((href) => !document.getElementById(decodeURIComponent(href.slice(1)))),
+  )],
+);
 
 // An address may break across lines; where it points may not. A wrapped link
 // is printed as an annotation per line, and the whole href belongs on every
@@ -953,6 +969,12 @@ const splitDestinations = [...printedDestinations.keys()].filter((destination) =
 if (splitDestinations.length > 0) {
   console.error(`\n${splitDestinations.length} link(s) point somewhere the book does not:`);
   for (const destination of splitDestinations) console.error(`  ${destination}`);
+  process.exitCode = 1;
+}
+
+if (danglingLinks.length > 0) {
+  console.error(`\n${danglingLinks.length} cross-reference(s) point at nothing in the book:`);
+  for (const href of danglingLinks) console.error(`  ${href}`);
   process.exitCode = 1;
 }
 

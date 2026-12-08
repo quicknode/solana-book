@@ -35,11 +35,12 @@ import {
   printedAddress,
   rasterizeCover,
   readChapter,
-  toc,
   repoRoot,
   reviewerRuleViolation,
   rewriteChapterLinks,
+  tocTargets,
   typographicQuotes,
+  withHeadingIds,
 } from "./manuscript.mjs";
 
 const USAGE = `Usage: npm run build-epub-draft -- --reviewer "<name>" [output.epub]
@@ -106,17 +107,6 @@ const reviewerStamp = commit ? `${reviewerName} (${commit})` : reviewerName;
 const xml = (text) =>
   String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-// The id GitHub gives a heading when it renders the manuscript, which is what
-// the manuscript's own #fragment links name.
-const githubSlug = (html) =>
-  html
-    .replace(/<[^>]+>/g, "")
-    .replace(/&[a-z]+;|&#\d+;/g, "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}_\- ]/gu, "")
-    .replace(/ /g, "-");
-
 // Every chapter is a file of its own in text/, named for the anchor the PDF
 // gives it, so a cross-reference is the chapter's file rather than an #anchor
 // in one long document.
@@ -129,31 +119,14 @@ for (const path of chapterPaths) {
   if (part && !partFiles.has(part)) partFiles.set(part, `part-${partFiles.size + 1}.xhtml`);
 }
 
-// A link into the table of contents names one of its headings, as GitHub
-// renders it: a part goes to that part's title page, any other heading to the
-// first chapter listed under it, and anything else to the contents.
-const tocTargets = new Map();
-{
-  let pending = [];
-  let part = null;
-  for (const line of toc.split("\n")) {
-    const heading = line.match(/^#{2,6}\s+(.+?)\s*$/);
-    if (heading) {
-      const partHeading = heading[1].match(/^(Part\s+[IVXL]+):/);
-      part = partHeading ? [...partFiles.keys()].find((candidate) => candidate.label === partHeading[1]) : null;
-      const slug = githubSlug(marked.parseInline(heading[1]));
-      if (part) tocTargets.set(slug, partFiles.get(part));
-      else pending.push(slug);
-    }
-    const link = line.match(/\]\(((?!https?:)[^)#]+\.md)\)/);
-    if (link) {
-      for (const slug of pending) tocTargets.set(slug, chapterFile(link[1]));
-      pending = [];
-    }
-  }
-}
-const fileForPath = (path, fragment = "") =>
-  path === "TABLE-OF-CONTENTS.md" ? (tocTargets.get(fragment) ?? "../nav.xhtml") : chapterFile(path);
+// A link into the table of contents goes where the shared tocTargets says: a
+// part's title page, or the first chapter under the heading it names. One
+// that names nothing there goes to the contents.
+const fileForPath = (path, fragment = "") => {
+  if (path !== "TABLE-OF-CONTENTS.md") return chapterFile(path);
+  const target = tocTargets.get(fragment);
+  return target?.part ? partFiles.get(target.part) : target ? chapterFile(target.path) : "../nav.xhtml";
+};
 
 // Links. On a screen the reader can follow a link, so a link whose text is
 // words keeps the words and prints no address after them, as the PDF must; a
@@ -162,20 +135,6 @@ const markUrls = (html) =>
   html.replace(/<a href="(https?:[^"]+)">([^<]+)<\/a>/g, (whole, href, text) =>
     bareAddress(href) === text.replace(/\/$/, "") ? `<a class="url" href="${href}">${printedAddress(href)}</a>` : whole,
   );
-
-// The manuscript links within a chapter the way GitHub renders it: to a
-// heading's slug, such as the glossary's [address](#address). GitHub gives
-// every heading that id, so the EPUB does too, for the headings below the
-// chapter's sections; the ## sections keep the ids the contents link to.
-const withHeadingSlugs = (html) => {
-  const used = new Map();
-  return html.replace(/<h([3-6])>([\s\S]*?)<\/h\1>/g, (whole, level, inner) => {
-    const slug = githubSlug(inner);
-    const count = used.get(slug) ?? 0;
-    used.set(slug, count + 1);
-    return `<h${level} id="${count ? `${slug}-${count}` : slug}">${inner}</h${level}>`;
-  });
-};
 
 // Footnotes are numbered through the whole book, as in the PDF. The call
 // becomes a superscript link to the note, and the note is set at the end of
@@ -210,11 +169,12 @@ const sections = chapterPaths.map((path) => {
   };
   let htmlSubIndex = 0;
   const bodyHtml = inlineFigures(
-    withHeadingSlugs(
+    withHeadingIds(
       marked
         .parse(prepareMarkdown(markdown, path, { renderNote, hrefForChapter: fileForPath }), { mangle: false, headerIds: false })
         .replace(/<h1>/, `<h1 id="${id}">`)
         .replace(/<h2>/g, () => `<h2 id="${id}-s${++htmlSubIndex}">`),
+      id,
     ),
     path,
   );
