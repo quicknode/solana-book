@@ -632,44 +632,63 @@ const browser = await chromium.launch({
 // So the cover is rasterized at print resolution (300dpi) with pdf.js and
 // printed as page one of the book itself: a flat image renders identically
 // in every viewer, and no PDF post-processing is needed at all.
-async function rasterizeCover(coverPdfPath) {
+// The book's cover is the front of the paperback wrap, the art that is printed,
+// so the two cannot drift apart. The wrap is 0.125in bleed + back + spine +
+// front + 0.125in bleed wide and the 9.69in trim plus bleed tall, so its scale
+// comes from its height and its front is the trim-sized panel inside the bleed
+// at the right-hand edge, wherever the spine leaves it.
+const COVER_WRAP_PATH = join(repoRoot, "assets", "cover-wrap-paperback.pdf");
+const COVER_TRIM_IN = { width: PAGE_SIZES.paperback.widthIn, height: PAGE_SIZES.paperback.heightIn };
+const COVER_BLEED_IN = 0.125;
+
+async function rasterizeCover(wrapPdfPath) {
   const stagePath = join(workDir, "cover-stage.html");
   writeFileSync(stagePath, "<!doctype html><title>cover</title>");
   const page = await browser.newPage();
   await page.goto(pathToFileURL(stagePath).href);
   const dataUrl = await page.evaluate(
-    async ({ pdfjsUrl, workerUrl, pdfB64, targetWidth }) => {
+    async ({ pdfjsUrl, workerUrl, pdfB64, targetWidth, trim, bleed }) => {
       const pdfjs = await import(pdfjsUrl);
       pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
       const bytes = Uint8Array.from(atob(pdfB64), (c) => c.charCodeAt(0));
       const doc = await pdfjs.getDocument({ data: bytes }).promise;
-      const first = await doc.getPage(1);
-      const viewport = first.getViewport({ scale: targetWidth / first.getViewport({ scale: 1 }).width });
+      const wrap = await doc.getPage(1);
+      const size = wrap.getViewport({ scale: 1 });
+      const pointsPerInch = size.height / (trim.height + 2 * bleed);
+      const front = {
+        left: size.width - (bleed + trim.width) * pointsPerInch,
+        top: bleed * pointsPerInch,
+        width: trim.width * pointsPerInch,
+        height: trim.height * pointsPerInch,
+      };
+      const scale = targetWidth / front.width;
+      const viewport = wrap.getViewport({ scale, offsetX: -front.left * scale, offsetY: -front.top * scale });
       const canvas = document.createElement("canvas");
-      canvas.width = Math.round(viewport.width);
-      canvas.height = Math.round(viewport.height);
-      await first.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+      canvas.width = Math.round(front.width * scale);
+      canvas.height = Math.round(front.height * scale);
+      await wrap.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
       return canvas.toDataURL("image/png");
     },
     {
       pdfjsUrl: pathToFileURL(join(repoRoot, "node_modules", "pdfjs-dist", "legacy", "build", "pdf.mjs")).href,
       workerUrl: pathToFileURL(join(repoRoot, "node_modules", "pdfjs-dist", "legacy", "build", "pdf.worker.mjs")).href,
-      pdfB64: readFileSync(coverPdfPath).toString("base64"),
+      pdfB64: readFileSync(wrapPdfPath).toString("base64"),
       targetWidth: PAGE_WIDTH_IN * 300,
+      trim: COVER_TRIM_IN,
+      bleed: COVER_BLEED_IN,
     },
   );
   await page.close();
   return dataUrl;
 }
 
-const coverPdfPath = join(repoRoot, "assets", "cover.pdf");
 let coverContent = "&nbsp;";
 if (!includeCover) {
   coverContent = "";
-} else if (existsSync(coverPdfPath)) {
-  coverContent = `<img src="${await rasterizeCover(coverPdfPath)}" alt="">`;
+} else if (existsSync(COVER_WRAP_PATH)) {
+  coverContent = `<img src="${await rasterizeCover(COVER_WRAP_PATH)}" alt="">`;
 } else {
-  console.warn("assets/cover.pdf not found; the cover page is blank");
+  console.warn("assets/cover-wrap-paperback.pdf not found; the cover page is blank");
 }
 
 const html = `<!doctype html>

@@ -22,8 +22,8 @@
 // for that format's template: the paperback wrap at
 // assets/cover-wrap-paperback.pdf and the hardcover wrap at
 // assets/cover-wrap-hardcover.pdf
-// (PRINT-SPECIFICATION.md, Cover). Neither is assets/cover.pdf, which is the
-// front cover at trim and is consumed by the book build instead.
+// (PRINT-SPECIFICATION.md, Cover). The book build cuts its own cover page from
+// the front of the paperback wrap.
 //
 // The rescaled file is print-ready for KDP's cover upload. Rasterization is
 // not needed here: KDP flattens covers for print itself, and the Quartz
