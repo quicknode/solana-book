@@ -2,7 +2,7 @@
   <!--
     The end mark: a square with the QuickNode Q knocked out of it, so the paper
     shows through as the mark. The Q is the one from the cover wordmark, traced
-    from assets/cover.pdf. One even-odd path: the square fills, the Q outline
+    from the front cover. One even-odd path: the square fills, the Q outline
     unfills it, and the Q counter fills again. The fill is currentColor so the
     mark takes the ink of whatever text it closes. The Q is centred: its outline
     and its counter both centre on (20, 20). See build-pdf.mjs for how it is set.
