@@ -4,7 +4,7 @@ With three instruction handlers, an escrow program lets two people swap tokens w
 
 The chapters that follow add what escrow does not have: a formula that sets a price, an outcome that decides a payout, time and interest, and an operator who must be constrained.
 
-The program for this chapter lives at `finance/escrow` in the companion repository, with Anchor 1, Anchor 2, Quasar, and native versions, plus Kani model checks of its core invariants under `kani-proofs`. This chapter covers the Anchor 1 version, in `anchor-v1`.
+The program for this chapter lives at `finance/escrow` in the companion repository, with Anchor 1, Anchor 2, and Quasar versions, plus Kani model checks of its core invariants under `kani-proofs`. This chapter covers the Anchor 1 version, in `anchor-v1`.
 
 ## Escrow Lets Two Strangers Swap Without Trusting Each Other
 
@@ -134,7 +134,7 @@ The tests live in `anchor-v1/programs/escrow/tests/test_escrow.rs`, creating the
 - `test_cancel_offer` asserts Alice's token A balance returns to its pre-offer value and her rent comes back in full.
 - `test_cancel_offer_rejects_non_maker` is the adversarial case: Bob attempts to cancel Alice's offer and the transaction fails.
 
-The testing section of the *Operating Financial Software* chapter builds the general method. The `kani-proofs` crate in the companion repository also model-checks the escrow's invariants over every possible value, with harnesses like `proof_take_offer_conserves_value`, `proof_take_offer_honors_taker_terms`, and `proof_cancel_offer_returns_all_to_maker`. The crate models the native version's transfer-and-close arithmetic as pure functions, as the model-checking section of the *Operating Financial Software* chapter explains.
+The testing section of the *Operating Financial Software* chapter builds the general method. The `kani-proofs` crate in the companion repository also model-checks the escrow's invariants over every possible value, with harnesses like `proof_take_offer_conserves_value`, `proof_take_offer_honors_taker_terms`, and `proof_cancel_offer_returns_all_to_maker`. The crate models the escrow's transfer-and-close arithmetic as pure functions, as the model-checking section of the *Operating Financial Software* chapter explains.
 
 ## What You Learnt from Building the Escrow
 
