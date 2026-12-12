@@ -96,7 +96,7 @@ Part I opens with the computer itself: one giant machine that spans the world, a
 
 [^after-hours]: Allium measured that 63% of Solana's tokenized-equity volume in the twelve months to August 18, 2026 traded while US exchanges were closed, and 17% of it traded on weekends. See [allium.so/solana](https://allium.so/solana).
 
-[^rwa-scope]: In the twelve months to August 18, 2026, Allium counted $46B in onchain RWA spot trading across 24 chains. Solana had $14.7B of it: 32% of the volume and 47% of the trades, more than any other chain. See [allium.so/solana](https://allium.so/solana).
+[^rwa-scope]: In the twelve months to August 18, 2026, Allium counted $46B in onchain spot trading of real-world assets across 24 chains. Solana had $14.7B of it: 32% of the volume and 47% of the trades, more than any other chain. See [allium.so/solana](https://allium.so/solana).
 
 [^tokenized-funds]: By Allium's count, BlackRock's tokenized Treasury fund, BUIDL, had $741M of its shares issued as Solana tokens on August 18, 2026, 27% of the fund. See [allium.so/solana](https://allium.so/solana).
 

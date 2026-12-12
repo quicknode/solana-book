@@ -55,7 +55,7 @@ Carol is a liquidity provider. She calls `add_liquidity()` with her whole 1,000 
 
 ![](figures/perps-add-liquidity.svg)
 
-Later deposits mint shares priced against **assets under management marked to market**, rather than against the vault balance or `liquidity` alone. That value is `liquidity` minus the traders' current unrealized profit, or plus their unrealized loss. If the share price ignored open positions, a provider could withdraw at full value while traders were winning and leave Carol to pay their profit. A depositor could also buy in cheap while traders were losing. Marking AUM makes entering and leaving the pool fair at any moment. Both `add_liquidity()` and `remove_liquidity()` also take a minimum-out argument. If the price moves between signing and execution and the result falls below that minimum, the transaction fails with `SlippageExceeded`.
+Later deposits mint shares priced against **assets under management** (AUM) marked to market, rather than against the vault balance or `liquidity` alone. That value is `liquidity` minus the traders' current unrealized profit, or plus their unrealized loss. If the share price ignored open positions, a provider could withdraw at full value while traders were winning and leave Carol to pay their profit. A depositor could also buy in cheap while traders were losing. Marking AUM makes entering and leaving the pool fair at any moment. Both `add_liquidity()` and `remove_liquidity()` also take a minimum-out argument. If the price moves between signing and execution and the result falls below that minimum, the transaction fails with `SlippageExceeded`.
 
 Eleven more providers deposit after Carol over the morning, and the pool opens for trading with 12,000 USDC of liquidity.
 

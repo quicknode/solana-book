@@ -141,7 +141,7 @@ Maria runs `collect_program_fees()` whenever she likes and receives the accumula
 
 ![](figures/lending-collect-fees.svg)
 
-Alice leaves her SPCXx position in place and takes her USDC yield: `redeem_reserve_collateral()` burns her 1,000 shares for about $1,003.38, her half of the supplier interest, since she supplied half the USDC reserve alongside Carol's collateral deposit.
+Alice leaves her SPCXx position in place and takes her USDC yield: `redeem_reserve_collateral()` burns her 1,000 shares for about $1,003.38. That is her 1,000 USDC plus about $3.38, her half of the supplier interest, since she supplied half the USDC reserve alongside Carol's collateral deposit.
 
 ![](figures/lending-redeem-yield.svg)
 
