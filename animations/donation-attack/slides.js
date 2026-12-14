@@ -1,8 +1,17 @@
-// The Donation Attack talk: the slides around the scene's diagram steps.
-// Diagram runs name the scene steps they show, by index, and together they
-// show every step once, in order.
+// The Donation Attack talk, in slides alone: bar charts of balances, shares
+// and the share price. It tells the empty-pool attack from Chapter 9, The
+// Adversary, on a made-up token, ACME, as one attack from start to finish:
+// Mallory deposits 1 ACME into an empty pool, sends 1,000 ACME straight to its
+// vault, and Bob's 1,000 ACME deposit rounds down to 0 shares.
+//
+// Shares are whole numbers: a deposit's shares are rounded down to a whole
+// share. Every other number follows from 1 ACME, 1,000 ACME and 1,000 ACME.
 
 (function () {
+  // One scale for every slide, so a bar on one slide can be compared with
+  // the same bar on the next.
+  const MAX = 2600;
+
   window.DONATION_DECK = {
     series: "Quicknode Solana Finance",
     assets: "../assets/",
@@ -15,9 +24,8 @@
             heading: "What you should {know}",
             sub: "Before you start",
             items: [
-              "Users interact with Solana by making transactions containing many instructions",
-              "Solana programs have instruction handler functions",
-              "Programs save data in PDAs with seeds",
+              "Anyone can send tokens to any account",
+              "Transactions waiting to land can be seen, and others can land first",
             ],
           },
           {
@@ -31,85 +39,104 @@
           },
         ],
       },
+
+      // ---- How a pool prices its shares, before any attack.
       {
         type: "numbered",
         heading: "A [pool] issues shares",
-        sub: "The same idea as a fund, a lending reserve, or a liquidity pool",
+        sub: "ACME is a made-up token. The same idea runs a fund, a lending reserve, or a liquidity pool",
         cards: [
-          { name: "Depositors put tokens in", text: "and get shares: each depositor's slice of everything the pool holds" },
-          { name: "Share price = tokens ÷ shares", text: "everything the pool holds, divided by the shares that exist" },
-          { name: "Shares are rounded down", text: "a deposit gets whole shares, never a fraction, so the pool never gives away more than it took" },
+          { name: "Depositors put ACME in", text: "and get shares: each depositor's slice of everything the pool holds" },
+          { name: "Share price = ACME ÷ shares", text: "the ACME in the pool's vault, divided by the shares that exist" },
+          { name: "Shares are rounded down", text: "an empty pool gives one share per ACME. After that, a deposit gets deposit × shares ÷ ACME, rounded down to a whole share" },
+        ],
+      },
+      {
+        type: "bars",
+        heading: "Bob wants to be the [first depositor]",
+        sub: "A new pool is empty. Bob sends a transaction to deposit 1,000 ACME, and expects 1,000 shares back",
+        unit: "ACME",
+        max: MAX,
+        rows: [
+          { name: "Bob's ACME", tone: "mint", value: 1000 },
+          { name: "ACME in the pool", tone: "white", value: 0 },
+          { name: "Shares that exist", tone: "lavender", value: 0, unit: "" },
+        ],
+      },
+
+      // ---- The attack.
+      {
+        type: "bars",
+        heading: "Step 1: Mallory [deposits] 1 ACME first",
+        sub: "Mallory sees Bob's transaction waiting, and lands hers ahead of it. The empty pool gives her 1 share for her 1 ACME",
+        unit: "ACME",
+        max: MAX,
+        rows: [
+          { name: "Mallory's ACME", tone: "lavender", from: 1001, value: 1000 },
+          { name: "ACME in the pool", tone: "white", from: 0, value: 1 },
+          { name: "Shares that exist", text: "all of them Mallory's", tone: "lavender", from: 0, value: 1, unit: "" },
+          { name: "Price of one share", text: "ACME in the pool ÷ shares", tone: "mint", value: 1 },
+        ],
+      },
+      {
+        type: "bars",
+        heading: "Step 2: Mallory sends 1,000 ACME [straight to the vault]",
+        sub: "A plain token transfer, not a deposit, so the pool mints no shares. Its ACME goes up and its shares don't: 1,001 ÷ 1 = 1,001 ACME a share",
+        unit: "ACME",
+        max: MAX,
+        rows: [
+          { name: "Mallory's ACME", tone: "lavender", from: 1000, value: 0 },
+          { name: "ACME in the pool", tone: "white", from: 1, value: 1001 },
+          { name: "Shares that exist", text: "all of them Mallory's", tone: "lavender", value: 1, unit: "" },
+          { name: "Price of one share", text: "ACME in the pool ÷ shares", tone: "mint", from: 1, value: 1001 },
         ],
       },
       {
         type: "statement",
-        heading: "Now let's build it on [Solana]",
-        sub: "Every account, every handler, and every token that moves",
+        heading: "Mallory owns every share, so the price rise is [all hers]",
+        sub: "Her one share is a claim on all 1,001 ACME in the pool",
       },
-
-      // Part 1: Alice opens the pool, Alice and Bob deposit, the pool earns.
-      { type: "diagram", from: 0, to: 9 },
       {
-        type: "allocation",
-        heading: "Alice and Bob [own] the pool",
-        sub: "1,100 ACME in the vault, 1,000 shares at 1.10 ACME each",
-        parts: [
-          { tone: "mint", name: "Alice", text: "100 shares: 110 ACME", value: 110 },
-          { tone: "lavender", name: "Bob", text: "900 shares: 990 ACME", value: 990 },
-        ],
-      },
-
-      // Part 2: Mallory's donation.
-      {
-        type: "statement",
-        heading: "What if somebody sends ACME [straight to the vault]?",
-      },
-      { type: "diagram", from: 10, to: 12 },
-      {
-        type: "allocation",
-        // Hold the donation long enough to read before it drains into the shares.
-        delay: 2200,
-        heading: "The donation is shared with [everyone]",
-        sub: "Who the vault's 4,400 ACME belongs to. Mallory owns half the shares, so half her 2,200 ACME donation is now Alice's and Bob's",
-        parts: [
-          // Each holder's shares at 1.10 ACME before, and at 2.20 ACME after.
-          { tone: "mint", name: "Bob", fromText: "900 shares: 990 ACME", text: "900 shares: 1,980 ACME", value: 1980, from: 990 },
-          { tone: "white", name: "Alice", fromText: "100 shares: 110 ACME", text: "100 shares: 220 ACME", value: 220, from: 110, callout: true },
-          { tone: "lavender", name: "Mallory", fromText: "1,000 shares: 1,100 ACME", text: "1,000 shares: 2,200 ACME", value: 2200, from: 1100 },
-          { tone: "white", name: "The donation", text: "2,200 ACME", value: 0, from: 2200 },
+        type: "bars",
+        heading: "Step 3: Bob's deposit lands and gets [0 shares]",
+        sub: "1,000 × 1 ÷ 1,001 = 0.999 shares, rounded down to 0. The pool takes his 1,000 ACME anyway, and his transaction succeeds",
+        unit: "ACME",
+        max: MAX,
+        rows: [
+          { name: "Bob's ACME", tone: "mint", from: 1000, value: 0 },
+          { name: "ACME in the pool", tone: "white", from: 1001, value: 2001 },
+          { name: "Shares that exist", text: "still only Mallory's one", tone: "lavender", value: 1, unit: "" },
+          { name: "Price of one share", text: "ACME in the pool ÷ shares", tone: "mint", from: 1001, value: 2001 },
         ],
       },
       {
-        type: "numbered",
-        heading: "Mallory is down [1,100 ACME]",
-        sub: "She put in 3,300 ACME and holds 2,200 ACME of shares. To profit, she needs two things",
+        type: "bars",
+        heading: "Step 4: Mallory [withdraws] her one share",
+        sub: "One share is a claim on everything in the pool: all 2,001 ACME",
+        unit: "ACME",
+        max: MAX,
+        rows: [
+          { name: "Mallory's ACME", tone: "lavender", from: 0, value: 2001 },
+          { name: "ACME in the pool", tone: "white", from: 2001, value: 0 },
+          { name: "Shares that exist", tone: "lavender", from: 1, value: 0, unit: "" },
+        ],
+      },
+      {
+        type: "cards",
+        tone: "light",
+        tag: "Where everyone ended up",
         cards: [
-          { name: "All of the shares", text: "so none of her donation goes to anyone else" },
-          { name: "Something that pays out unevenly", text: "once the price is higher. Rounding down to whole shares is one" },
+          { tone: "lavender", name: "Mallory", text: "Put in 1,001 ACME and took out 2,001: Bob's 1,000 ACME" },
+          { tone: "mint", name: "Bob", text: "Deposited 1,000 ACME and got nothing for it" },
         ],
       },
 
-      // Part 3: the attack, from an empty pool.
-      {
-        type: "statement",
-        heading: "Start again: Mallory attacks an [empty pool]",
-      },
-      { type: "diagram", from: 13, to: 21 },
-      {
-        type: "allocation",
-        delay: 2200,
-        heading: "Bob's deposit becomes [Mallory's]",
-        sub: "Before and after Bob's deposit lands. Rounded down to 0 shares, his 1,000 ACME belongs to the only share there is",
-        parts: [
-          { tone: "lavender", name: "Mallory", fromText: "1 share: 1,001 ACME", text: "1 share: 2,001 ACME", value: 2001, from: 1001 },
-          { tone: "mint", name: "Bob's deposit", text: "1,000 ACME", value: 0, from: 1000 },
-        ],
-      },
+      // ---- Why, and the defenses.
       {
         type: "numbered",
         heading: "Why it [worked]",
         cards: [
-          { name: "The pool reads its own balance", text: "so ACME sent straight to the vault raises the share price as if the pool had earned it" },
+          { name: "The pool reads its own balance", text: "so ACME sent straight to the vault raised the share price as if the pool had earned it" },
           { name: "Mallory owned every share", text: "so the whole price rise was hers" },
           { name: "Deposits round down", text: "once one share cost more than Bob's whole deposit, he got nothing" },
         ],

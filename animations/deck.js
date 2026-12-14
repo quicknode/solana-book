@@ -21,6 +21,7 @@
   // "token", ...), drawn in the card's text colour, or with "tpl:" one of the
   // Quicknode template's icons in assets/icons, inverted on a dark card.
   function icon(kind, deck) {
+    if (!kind) return "";
     if (kind.startsWith("tpl:")) {
       return `<img class="tpl-icon" src="${deck.assets}icons/${kind.slice(4)}.png" alt="">`;
     }
@@ -64,6 +65,10 @@
     out += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" class="axis">${escape(s.xLabel)}</text>`;
     out += `<text x="16" y="${(T + H - B) / 2}" text-anchor="middle" class="axis" transform="rotate(-90 16 ${(T + H - B) / 2})">${escape(s.yLabel)}</text>`;
     return out + "</svg>";
+  }
+
+  function formatAmount(value, decimals) {
+    return value.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   }
 
   function bar(series) {
@@ -219,6 +224,32 @@
       </div>`;
     },
 
+    // Horizontal bars on one scale, for amounts to compare rather than parts
+    // of a whole: two prices side by side, or a balance against a pool. With
+    // `from`, a bar opens at an earlier value and grows or shrinks to its own,
+    // its number counting with it.
+    bars: (s, deck) => {
+      const rows = s.rows;
+      // Headroom past the longest bar leaves room for its amount.
+      const max = s.max ?? 1.3 * Math.max(...rows.flatMap((r) => [r.value, r.from ?? 0]));
+      const width = (v) => ((v / max) * 100).toFixed(2);
+      const amount = (r, v) => `${formatAmount(v, r.decimals ?? s.decimals ?? 0)}${r.unit ?? s.unit ? ` ${r.unit ?? s.unit}` : ""}`;
+      return `
+      <div class="slide ${s.tone || "dark"}">${bar(deck.series)}
+        <div class="body">${heading(s)}
+          <div class="meters" data-delay="${s.delay ?? 900}">${rows
+            .map(
+              (r) => `<div class="meter-row"${r.from != null ? ` data-from="${r.from}" data-to="${r.value}" data-width="${width(r.value)}" data-decimals="${r.decimals ?? s.decimals ?? 0}" data-unit="${escape(r.unit ?? s.unit ?? "")}"` : ""}>
+                <div class="meter-name">${marked(r.name)}${r.text ? `<div class="meter-text">${marked(r.text)}</div>` : ""}</div>
+                <div class="meter-track"><div class="meter-fill ${r.tone || "mint"}" style="width:${width(r.from ?? r.value)}%"></div>
+                  <div class="meter-value">${escape(amount(r, r.from ?? r.value))}</div></div>
+              </div>`,
+            )
+            .join("")}</div>
+        </div>
+      </div>`;
+    },
+
     chart: (s, deck, shown) => `
       <div class="slide ${s.tone || "dark"}">${bar(deck.series)}
         <div class="body">${heading(s)}${payoffChart(s, shown)}</div>
@@ -288,7 +319,10 @@
       stage.appendChild(this.html);
       // The series bar sits above the diagrams too, as on every slide.
       stage.insertAdjacentHTML("afterbegin", `<div class="diagram-bar slide dark">${bar(deck.series)}</div>`);
-      this.player = new AccountAnimation.Player(scene, this.svg);
+      // A talk told in slides alone has no diagram steps, and no player to drive.
+      this.player = scene.steps.length
+        ? new AccountAnimation.Player(scene, this.svg)
+        : { currentStepCompletion: null, interrupt: async () => {} };
       this.autoplay = null;
 
       // One entry per key press: each diagram step, and each build of a slide.
@@ -348,6 +382,30 @@
       this.html.classList.remove("hidden");
       this.svg.classList.add("hidden");
       this.moveAllocation();
+      this.moveBars();
+    }
+
+    // Moves each bar with a `from` to its own value once the slide has faded
+    // in, counting its number as it goes.
+    moveBars() {
+      const rows = [...this.html.querySelectorAll(".meter-row[data-to]")];
+      if (rows.length === 0) return;
+      const delay = Number(this.html.querySelector(".meters").dataset.delay);
+      setTimeout(() => {
+        for (const row of rows) row.querySelector(".meter-fill").style.width = `${row.dataset.width}%`;
+        const start = performance.now();
+        const frame = (now) => {
+          const p = Math.min(1, (now - start) / 1600);
+          const e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
+          for (const row of rows) {
+            const a = Number(row.dataset.from), b = Number(row.dataset.to);
+            const unit = row.dataset.unit ? ` ${row.dataset.unit}` : "";
+            row.querySelector(".meter-value").textContent = formatAmount(a + (b - a) * e, Number(row.dataset.decimals)) + unit;
+          }
+          if (p < 1) requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      }, delay);
     }
 
     // Moves an allocation's parts from their `from` values to their own once
