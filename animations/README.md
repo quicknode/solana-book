@@ -24,6 +24,9 @@ There is a talk for every program in Part II, each a directory named for its cha
 | `options/` | 19 Options | `finance/options` |
 | `perpetual-futures/` | 20 Perpetual Futures | `finance/perpetual-futures` |
 
+`donation-attack/` is a talk on an attack rather than a program: the empty-pool donation attack from
+Chapter 9, *The Adversary*, on a made-up token, ACME, and a pool that prices its shares from its vault.
+
 `index.html` here links to every talk. Open a talk's own `index.html` in a browser. No build step and no server: it runs straight from disk. A talk's
 own icons in `assets/icons` carry its directory's prefix (`escrow-`, `perps-`, ...); unprefixed icons are
 shared, and mean the same idea in every talk.
