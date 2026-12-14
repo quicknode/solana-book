@@ -1,8 +1,9 @@
 // The Donation Attack talk, in slides alone: bar charts of balances, shares
 // and the share price. It tells the empty-pool attack from Chapter 9, The
 // Adversary, on a made-up token, ACME, as one attack from start to finish:
-// Mallory deposits 1 ACME into an empty pool, sends 1,000 ACME straight to its
-// vault, and Bob's 1,000 ACME deposit rounds down to 0 shares.
+// Bob sends the first deposit into an empty pool, 1,000 ACME; while it waits,
+// Mallory lands 1 ACME ahead of it and sends 1,000 ACME straight to the vault,
+// and Bob's deposit rounds down to 0 shares.
 //
 // Shares are whole numbers: a deposit's shares are rounded down to a whole
 // share. Every other number follows from 1 ACME, 1,000 ACME and 1,000 ACME.
@@ -51,10 +52,11 @@
           { name: "Shares are rounded down", text: "an empty pool gives one share per ACME. After that, a deposit gets deposit × shares ÷ ACME, rounded down to a whole share" },
         ],
       },
+      // ---- Bob acts first.
       {
         type: "bars",
-        heading: "Bob wants to be the [first depositor]",
-        sub: "A new pool is empty. Bob sends a transaction to deposit 1,000 ACME, and expects 1,000 shares back",
+        heading: "Step 1: Bob [sends] the first deposit",
+        sub: "A new pool is empty. Bob sends a transaction to deposit 1,000 ACME, and expects 1,000 shares back. It waits to land",
         unit: "ACME",
         max: MAX,
         rows: [
@@ -63,12 +65,17 @@
           { name: "Shares that exist", tone: "lavender", value: 0, unit: "" },
         ],
       },
+      {
+        type: "statement",
+        heading: "Mallory sees Bob's transaction [waiting]",
+        sub: "Transactions waiting to land can be seen, and others can land first. Mallory sends two of her own, to land ahead of Bob's",
+      },
 
       // ---- The attack.
       {
         type: "bars",
-        heading: "Step 1: Mallory [deposits] 1 ACME first",
-        sub: "Mallory sees Bob's transaction waiting, and lands hers ahead of it. The empty pool gives her 1 share for her 1 ACME",
+        heading: "Step 2: Mallory [deposits] 1 ACME first",
+        sub: "Her first transaction lands ahead of Bob's. The pool is still empty, so it gives her 1 share for her 1 ACME",
         unit: "ACME",
         max: MAX,
         rows: [
@@ -80,7 +87,7 @@
       },
       {
         type: "bars",
-        heading: "Step 2: Mallory sends 1,000 ACME [straight to the vault]",
+        heading: "Step 3: Mallory sends 1,000 ACME [straight to the vault]",
         sub: "A plain token transfer, not a deposit, so the pool mints no shares. Its ACME goes up and its shares don't: 1,001 ÷ 1 = 1,001 ACME a share",
         unit: "ACME",
         max: MAX,
@@ -98,7 +105,7 @@
       },
       {
         type: "bars",
-        heading: "Step 3: Bob's deposit lands and gets [0 shares]",
+        heading: "Step 4: Bob's deposit lands and gets [0 shares]",
         sub: "1,000 × 1 ÷ 1,001 = 0.999 shares, rounded down to 0. The pool takes his 1,000 ACME anyway, and his transaction succeeds",
         unit: "ACME",
         max: MAX,
@@ -111,7 +118,7 @@
       },
       {
         type: "bars",
-        heading: "Step 4: Mallory [withdraws] her one share",
+        heading: "Step 5: Mallory [withdraws] her one share",
         sub: "One share is a claim on everything in the pool: all 2,001 ACME",
         unit: "ACME",
         max: MAX,
