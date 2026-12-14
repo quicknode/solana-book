@@ -24,6 +24,11 @@ There is a talk for every program in Part II, each a directory named for its cha
 | `options/` | 19 Options | `finance/options` |
 | `perpetual-futures/` | 20 Perpetual Futures | `finance/perpetual-futures` |
 
+`donation-attack/` is a talk on an attack rather than a program: the empty-pool donation attack from
+Chapter 9, *The Adversary*, on a made-up token, ACME, and a pool that prices its shares from its vault.
+It is told in slides alone, bar charts of balances and the share price, so its scene has no steps and
+its deck no `diagram` slides.
+
 `index.html` here links to every talk. Open a talk's own `index.html` in a browser. No build step and no server: it runs straight from disk. A talk's
 own icons in `assets/icons` carry its directory's prefix (`escrow-`, `perps-`, ...); unprefixed icons are
 shared, and mean the same idea in every talk.
@@ -63,6 +68,7 @@ of cards builds them one at a time.
   | `cards` | tall cards in the slides' three tones |
   | `chart` | a payoff chart, one line per side |
   | `allocation` | a bar split by value: a fund's weights, or who owns its shares; with `from`, the parts move from earlier values to their own, to or from nothing (a losing stake paying the winners), after `delay` ms |
+  | `bars` | horizontal bars on one scale, for amounts to compare rather than parts of a whole: a balance, a pool, a price; with `from`, a bar grows or shrinks from an earlier value to its own, its number counting with it, after `delay` ms |
   | `qr`, `follow` | the closing slides |
 
   Any slide with cards, or a chart's lines, builds one per key press unless it sets `build: false`.

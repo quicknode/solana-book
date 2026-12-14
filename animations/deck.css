@@ -238,6 +238,18 @@ mark.purple { background: var(--purple); color: #fff; }
 .chart .series.green .series-label { fill: var(--green); }
 .chart .series.purple .series-label { fill: #b9a4ff; }
 
+/* Bars on one scale: a name on the left, the bar, and its amount at its end. */
+.meters { display: flex; flex-direction: column; gap: 2.2cqw; margin-top: 5cqw; }
+.meter-row { display: grid; grid-template-columns: 22cqw 1fr; align-items: center; gap: 2cqw; }
+.meter-name { font-size: 2cqw; }
+.meter-text { font-size: 1.2cqw; opacity: 0.7; margin-top: 0.3cqw; }
+.meter-track { position: relative; display: flex; align-items: center; height: 6cqw; }
+.meter-fill { height: 100%; min-width: 0.4cqw; transition: width 1.6s ease-in-out; }
+.meter-fill.mint { background: var(--mint); }
+.meter-fill.lavender { background: var(--lavender); }
+.meter-fill.white { background: var(--white); }
+.meter-value { font: 1.8cqw var(--mono); margin-left: 1.2cqw; white-space: nowrap; }
+
 .alloc { display: flex; gap: 0.5cqw; margin-top: 5cqw; }
 .seg { flex-basis: 0; min-width: 12cqw; display: flex; flex-direction: column; transition: flex-grow 1.6s ease-in-out; }
 .seg .pct { font: 1.4cqw var(--mono); margin-bottom: 0.8cqw; color: #bdbdbd; }
