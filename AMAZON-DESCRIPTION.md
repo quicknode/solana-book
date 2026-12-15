@@ -11,7 +11,7 @@
 — Iqram Magdon-Ismail, cofounder of Venmo</p>
 
 <p><i>“A practical guide for any engineer, even those already familiar with Solana like me, who wants to learn more about how onchain APIs can be composed to build products.”</i><br>
-— Alessandro Decina, Agave validator engineer, Anza</p>
+— Alessandro Decina, Solana core engineer, Anza</p>
 
 <p><i>“If you’re building on Solana, or want to learn to do so, Mike has written a great book that covers how Solana and financial programs work in great detail and with many examples. I think this will be a super valuable resource for anyone wanting to learn about building financial applications, but also for auditors and anyone curious about how this chain works.”</i><br>
 — Robert Reith, founder of Accretion</p>
