@@ -36,7 +36,10 @@ cite the network and the date with any number taken from it.
 `npm run build-epub-draft -- --reviewer "<name>"` builds a review copy of it, named on the title page
 and at the head of every chapter with the commit it was built from. It reads the chapters, footnotes,
 figures and quotes through `scripts/manuscript.mjs`, the same module the PDF build uses, so a change
-to how the manuscript is read goes there and reaches both editions.
+to how the manuscript is read goes there and reaches both editions. Its figures are SVG pictures with
+their text drawn as outlines (`scripts/figure-outlines.mjs`), so it needs Denim INK in `assets/fonts/`,
+fetched from `quicknode/solana-book-fonts` as for the PDF; the EPUB carries the glyph shapes a figure
+uses, never the font file.
 
 `npm run resize-cover` sizes the full-wrap cover export (`assets/cover-wrap-paperback.pdf`) for KDP, and
 `npm run resize-cover -- --format hardcover` sizes the hardcover case wrap (`assets/cover-wrap-hardcover.pdf`);

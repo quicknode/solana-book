@@ -6,8 +6,8 @@
 // is built from, so the two editions say the same thing. What differs is the
 // layout: an EPUB is reflowed by the reader's device, so there are no pages,
 // running heads or page numbers. Each chapter is its own XHTML file, a footnote
-// is a linked note at the end of its chapter, a figure stays vector SVG, and the
-// cover is the PDF cover rasterized once.
+// is a linked note at the end of its chapter, a figure is an SVG picture with
+// its text drawn as outlines, and the cover is the PDF cover rasterized once.
 //
 // Usage: npm run build-epub-draft -- --reviewer "<name>" [output.epub]
 //        npm run build-epub          [-- output.epub]
@@ -20,7 +20,7 @@ import { pathToFileURL } from "node:url";
 import { marked } from "marked";
 import { chromium } from "playwright-core";
 import { zipSync, strToU8 } from "fflate";
-import UPNG from "upng-js";
+import { loadFigureFonts, outlineFigure, outlineStageStyle } from "./figure-outlines.mjs";
 import {
   AUTHOR,
   TITLE,
@@ -149,15 +149,17 @@ let footnoteNumber = 0;
 // SVG text in their dark themes, and they do it with rules an SVG cannot
 // override: one turned the labels white on the black page, and once the
 // figures had a white sheet of their own, another turned every label white on
-// that. A picture is the one form every reader shows as it was drawn. So each
-// figure is replaced here by an <img> and kept for drawing once the browser is
-// up; the stylesheet darkens the pictures in readers that report a dark theme.
+// that. A picture is the one form every reader shows as it was drawn, and an
+// SVG shown through <img> is a picture: the page's styles do not reach inside
+// it. So each figure is replaced here by an <img> and kept for drawing once the
+// browser is up; the stylesheet darkens the pictures in readers that report a
+// dark theme.
 // The alt text is the figure's own labels in drawing order, which is what it
 // says; its caption stays beneath it as text.
 const figures = [];
 const asPicture = (html) =>
   html.replace(/<svg[\s\S]*?<\/svg>/g, (svg) => {
-    const file = `fig-${figures.length + 1}.png`;
+    const file = `fig-${figures.length + 1}.svg`;
     figures.push({ file, svg: typographicQuotes(svg) });
     const labels = [...svg.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)]
       .map((match) => match[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim())
@@ -224,14 +226,14 @@ const toXhtml = (fragments) =>
   }, fragments);
 const chapterXhtml = await toXhtml(sections.map((section) => section.html));
 
-// Each figure is drawn alone on white at its own width, at twice the pixel
-// density, which is sharp on a tablet and keeps the book a sensible size. The
-// faces are the PDF's, Denim INK included where this machine has it, so a
-// figure's labels are set as they are on the printed page.
+// Each figure is laid out alone at its own width in the PDF's faces, then its
+// text is turned into outlines (scripts/figure-outlines.mjs), so the picture
+// stays sharp at any size and needs no font. The outlines need Denim INK on
+// this machine, as the PDF build does.
+const fontDir = join(repoRoot, "assets", "fonts");
+const figureFonts = loadFigureFonts(fontDir);
 const fontFace = (family, file, weight, style) =>
-  existsSync(join(repoRoot, "assets", "fonts", file))
-    ? `@font-face { font-family: "${family}"; src: url("${pathToFileURL(join(repoRoot, "assets", "fonts", file)).href}"); font-weight: ${weight}; font-style: ${style}; }`
-    : "";
+  `@font-face { font-family: "${family}"; src: url("${pathToFileURL(join(fontDir, file)).href}"); font-weight: ${weight}; font-style: ${style}; }`;
 const figureFaces = [
   ["Denim INK", "DenimINK-Regular.ttf", "normal", "normal"],
   ["Denim INK", "DenimINK-RegularItalic.ttf", "normal", "italic"],
@@ -244,7 +246,7 @@ const figureFaces = [
 ]
   .map((face) => fontFace(...face))
   .join("\n");
-const figurePage = await browser.newPage({ deviceScaleFactor: 2 });
+const figurePage = await browser.newPage();
 const figureStage = join(workDir, "figure.html");
 const figureImages = [];
 for (const { file, svg } of figures) {
@@ -252,18 +254,14 @@ for (const { file, svg } of figures) {
   writeFileSync(
     figureStage,
     `<!doctype html><html><head><meta charset="utf-8"><style>${figureFaces}
+${outlineStageStyle}
 html, body { margin: 0; background: #fff; }
 svg { display: block; width: ${width}px; height: auto; }</style></head><body>${svg}</body></html>`,
   );
   await figurePage.goto(pathToFileURL(figureStage).href);
   await figurePage.evaluate(() => document.fonts.ready);
-  // A figure is a few inks and their antialiased edges, so 64 colours draw it
-  // without a visible change, at under half the bytes of the browser's
-  // full-colour PNG; the whole set would otherwise be most of the book's size.
-  const shot = await figurePage.locator("svg").first().screenshot({ type: "png" });
-  const decoded = UPNG.decode(shot.buffer.slice(shot.byteOffset, shot.byteOffset + shot.length));
-  const content = Buffer.from(UPNG.encode(UPNG.toRGBA8(decoded), decoded.width, decoded.height, 64));
-  figureImages.push({ file, content });
+  const outlined = await outlineFigure(figurePage, figureFonts, file);
+  figureImages.push({ file, content: `<?xml version="1.0" encoding="UTF-8"?>\n${outlined}\n` });
 }
 
 // The cover is the print cover, rasterized: 1600 pixels wide is what the
@@ -433,7 +431,7 @@ th { background: rgba(128, 128, 128, 0.18); }
 table p { margin: 0; }
 figure { margin: 1.2em 0; text-align: center; page-break-inside: avoid; break-inside: avoid; }
 figure img { width: 100%; max-width: 100%; height: auto; }
-/* A figure is a picture of dark ink on white. In a reader that says its theme
+/* A figure is a picture of dark ink on its own white sheet. In a reader that says its theme
    is dark it is turned to light ink on black: inverting swaps paper and ink,
    and turning the hue half way round puts the greens back to green. A reader
    that says nothing, or ignores the stylesheet, shows the picture as drawn,
@@ -471,7 +469,7 @@ section.footnotes p { margin: 0 0 0.5em 0; }
 `;
 items.push({ id: "css", href: "css/book.css", type: "text/css", spine: false, properties: "", content: css });
 for (const { file, content } of figureImages) {
-  items.push({ id: file.replace(/\.png$/, ""), href: `images/${file}`, type: "image/png", spine: false, properties: "", content });
+  items.push({ id: file.replace(/\.svg$/, ""), href: `images/${file}`, type: "image/svg+xml", spine: false, properties: "", content });
 }
 items.push({ id: "cover-image", href: "images/cover.jpg", type: "image/jpeg", spine: false, properties: "cover-image", content: coverJpeg });
 
